@@ -117,6 +117,8 @@ import {
 import { isPageAttended, subscribePageAttention } from "@/lib/user-attention";
 import { useFilesPlacement } from "@/hooks/useFilesPlacement";
 import { useI18n } from "@/hooks/useI18n";
+import { useDesktopTempChatCwds } from "@/extensions/lib/app-bridge";
+import { isTempChatCwd } from "@/extensions/lib/path-keys";
 import { useIsMobile, useTouchRows } from "@/hooks/useIsMobile";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
@@ -1367,8 +1369,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     () => ({ today, collapsed: new Set(recentCollapsed) }),
     [today, recentCollapsed],
   );
+  const desktopTempChatCwds = useDesktopTempChatCwds();
+  const sidebarSessions = useMemo(
+    () => (desktopTempChatCwds.length ? allSessions.filter((s) => !isTempChatCwd(s.cwd, desktopTempChatCwds)) : allSessions),
+    [allSessions, desktopTempChatCwds],
+  );
   const model = useMemo(() => buildSessionTree({
-    sessions: allSessions,
+    sessions: sidebarSessions,
     uiState,
     runningIds: runningSessionIds,
     awaitingIds: awaitingInputSessionIds,
@@ -1380,13 +1387,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     pinnedCollapsed,
     listMode,
     recent: recentList,
-  }), [allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
+  }), [sidebarSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
   // Built while the archive view is rendered, its way out included: it
   // leaves as it was, not empty.
   const archiveMounted = archiveMotion.archiveMounted;
   const archiveCollapsedSet = useMemo(() => new Set(archiveCollapsed), [archiveCollapsed]);
   const archiveRows = useMemo(() => (archiveMounted ? buildArchiveRows({
-    sessions: allSessions,
+    sessions: sidebarSessions,
     uiState,
     runningIds: runningSessionIds,
     awaitingIds: awaitingInputSessionIds,
@@ -1394,7 +1401,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     selectedSessionId,
     currentProject,
     collapsed: archiveCollapsedSet,
-  }) : []), [archiveMounted, allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, archiveCollapsedSet]);
+  }) : []), [archiveMounted, sidebarSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, archiveCollapsedSet]);
   // The archive's projects, top to bottom, folded or not.
   const archiveGroups = useMemo(
     () => archiveRows.flatMap((row) => (row.kind === "archive-group" ? [row] : [])),

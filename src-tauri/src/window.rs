@@ -61,9 +61,34 @@ const INIT_SCRIPT: &str = r#"
     reportTheme: (bg, dark) => invoke("report_theme", { bg: String(bg ?? ""), dark: Boolean(dark) }),
     checkForUpdate: () => invoke("check_for_update"),
     installUpdate: () => invoke("install_update"),
+    sendNotification: (title, body) => invoke("send_notification", { title: String(title ?? ""), body: String(body ?? "") }),
   });
 
   if (location.protocol !== "tauri:" && location.hostname !== "tauri.localhost") {
+    // Disable browser Service Workers so pi-web never tries broken SW push or offline caching.
+    try { delete Navigator.prototype.serviceWorker; } catch {}
+
+    // Route page Notification calls directly to native Windows Toast notifications.
+    try {
+      class DesktopNotification {
+        static permission = "granted";
+        static requestPermission() { return Promise.resolve("granted"); }
+        constructor(title, options = {}) {
+          this.onclick = null;
+          invoke("send_notification", {
+            title: String(title ?? "Pi Desktop"),
+            body: String(options?.body ?? ""),
+          }).catch(() => {});
+        }
+        close() {}
+      }
+      Object.defineProperty(window, "Notification", {
+        value: DesktopNotification,
+        configurable: true,
+        writable: true,
+      });
+    } catch {}
+
     const nativeFocus = window.focus;
     window.focus = function desktopFocus(...args) {
       invoke("focus_main_window").catch(() => {});
@@ -74,12 +99,16 @@ const INIT_SCRIPT: &str = r#"
       try {
         const root = document.documentElement;
         if (!root) return;
-        const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+        let bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+        if (/^#[0-9a-f]{3}$/i.test(bg)) {
+          bg = '#' + bg[1] + bg[1] + bg[2] + bg[2] + bg[3] + bg[3];
+        }
         if (/^#[0-9a-f]{6}$/i.test(bg)) {
           invoke("report_theme", { bg, dark: root.classList.contains("dark") }).catch(() => {});
         }
       } catch {}
     };
+    window.addEventListener("DOMContentLoaded", () => setTimeout(syncTheme, 300), { once: true });
     window.addEventListener("load", syncTheme, { once: true });
     window.addEventListener("blur", syncTheme);
   }
@@ -137,8 +166,12 @@ impl WindowController {
         let backend_new = self.backend.clone();
         let log_new = self.log.clone();
 
+        let webview_dir = self.backend.paths().data_dir.join("webview");
+        let _ = std::fs::create_dir_all(&webview_dir);
+
         let builder = WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, initial_url)
             .title("Pi Desktop")
+            .data_directory(webview_dir)
             .inner_size(1280.0, 840.0)
             .min_inner_size(640.0, 480.0)
             .visible(show_immediately)

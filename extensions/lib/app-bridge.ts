@@ -17,6 +17,13 @@ type BridgeRegistrar = (bridge: DesktopAppBridge | null) => void;
 
 export const DesktopAppBridgeRegistrarContext = createContext<BridgeRegistrar | null>(null);
 
+/** Exposes Quick Chat cwds so SessionSidebar keeps them out of the Projects tree. */
+export const DesktopTempChatCwdsContext = createContext<readonly string[]>([]);
+
+export function useDesktopTempChatCwds(): readonly string[] {
+  return useContext(DesktopTempChatCwdsContext);
+}
+
 /**
  * Called once inside AppShell to connect pi-web's live session navigation and
  * settings controls to the outer DesktopFrame without modifying SessionSidebar.

@@ -19,6 +19,10 @@ export function WindowControls() {
 
   useEffect(() => {
     if (!host) return;
+    // Re-assert shell attributes after React hydration so they can never be stripped.
+    document.documentElement.setAttribute("data-desktop-shell", "tauri");
+    document.documentElement.setAttribute("data-desktop-caption", "");
+
     let active = true;
     const apply = (state: { maximized: boolean; fullscreen: boolean } | null) => {
       if (!active || !state) return;
@@ -36,7 +40,7 @@ export function WindowControls() {
     };
   }, [host]);
 
-  // Delegated Win32 drag and double-click maximize on marked frameless bars.
+  // Delegated Win32 drag, double-click maximize, and F11 fullscreen toggle.
   useEffect(() => {
     if (!host) return;
     const onMouseDown = (event: MouseEvent) => {
@@ -44,7 +48,7 @@ export function WindowControls() {
       const target = event.target as HTMLElement | null;
       if (!target) return;
       if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
-      const bar = target.closest("[data-desktop-bar], [data-desktop-drag]");
+      const bar = target.closest("[data-desktop-bar], [data-desktop-drag], .sidebar-header-spacer, .sidebar-header");
       if (!bar || target.closest(INTERACTIVE_SELECTOR)) return;
 
       if (event.detail === 2) {
@@ -53,8 +57,18 @@ export function WindowControls() {
         void host.startDragging();
       }
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "F11") {
+        event.preventDefault();
+        void host.windowAction("toggle-fullscreen");
+      }
+    };
     window.addEventListener("mousedown", onMouseDown);
-    return () => window.removeEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [host, fullscreen]);
 
   if (!host || fullscreen) return null;

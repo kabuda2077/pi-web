@@ -7,6 +7,7 @@ import { useDesktopTempChats } from "@/extensions/hooks/useDesktopTempChats";
 import { useTaskActivity } from "@/extensions/hooks/useTaskActivity";
 import {
   DesktopAppBridgeRegistrarContext,
+  DesktopTempChatCwdsContext,
   type DesktopAppBridge,
 } from "@/extensions/lib/app-bridge";
 import { useDesktopHost } from "@/extensions/lib/desktop-bridge";
@@ -140,6 +141,7 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
 
   return (
     <DesktopAppBridgeRegistrarContext.Provider value={setBridge}>
+    <DesktopTempChatCwdsContext.Provider value={tempChatCwds}>
       <div className={`desktop-frame desktop-mode-${mode}`}>
         <nav className="desktop-rail" aria-label="Workspace navigation">
           <div className="desktop-rail-top" data-desktop-drag="" />
@@ -288,7 +290,13 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
                     onClick={() => {
                       setPinnedMenuOpen(false);
                       setMode("projects");
-                      bridge?.newSessionInCwd(projectPath);
+                      void fetch("/api/cwd/validate", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ cwd: projectPath }),
+                      }).finally(() => {
+                        bridge?.newSessionInCwd(projectPath);
+                      });
                     }}
                   >
                     <span>{projectNameOf(projectPath) || projectPath}</span>
@@ -347,6 +355,7 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
           />
         )}
       </div>
+    </DesktopTempChatCwdsContext.Provider>
     </DesktopAppBridgeRegistrarContext.Provider>
   );
 }

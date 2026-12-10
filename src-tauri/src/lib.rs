@@ -13,6 +13,8 @@ use config::{AppPaths, RollingLog, StateStore, ThemeSnapshot};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_window_state::StateFlags;
 use window::{window_state_of, WindowController, WindowStatePayload, MAIN_WINDOW_LABEL};
 
 struct AppServices {
@@ -112,8 +114,21 @@ fn window_action(app: AppHandle, action: String) {
         "close" => {
             let _ = win.close();
         }
+        "toggle-fullscreen" => {
+            let next = !win.is_fullscreen().unwrap_or(false);
+            let _ = win.set_fullscreen(next);
+        }
         _ => {}
     }
+}
+
+#[tauri::command]
+fn send_notification(app: AppHandle, title: String, body: String) {
+    let mut builder = app.notification().builder().title(title);
+    if !body.is_empty() {
+        builder = builder.body(body);
+    }
+    let _ = builder.show();
 }
 
 #[tauri::command]
@@ -125,14 +140,20 @@ fn report_theme(services: State<'_, AppServices>, bg: String, dark: bool) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    if std::env::var("PI_DESKTOP_ALLOW_MULTI_INSTANCE").as_deref() != Ok("1") {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(services) = app.try_state::<AppServices>() {
                 services.windows.show_main(app);
             }
-        }))
+        }));
+    }
+    // Exclude VISIBLE so destroying a window hidden in the tray never traps the
+    // next launch invisible.
+    let state_flags = StateFlags::all() - StateFlags::VISIBLE;
+    let app = builder
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(state_flags).build())
         .invoke_handler(tauri::generate_handler![
             get_loading_state,
             loading_action,
@@ -142,6 +163,7 @@ pub fn run() {
             get_window_state,
             window_action,
             start_dragging,
+            send_notification,
             report_theme,
             updater::check_for_update,
             updater::install_update,
