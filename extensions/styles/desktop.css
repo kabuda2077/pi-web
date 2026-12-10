@@ -1,9 +1,636 @@
-/* Pi Desktop v2 style overrides.
+/* Pi Desktop v2 unified style layer.
    Loaded after pi-web's stylesheets in app/layout.tsx so equal-specificity
    rules override upstream without modifying app/globals.css, settings.css,
    or sidebar.css. */
 
-/* Hide browser Web Push registration in desktop shell (native notifications are used). */
+/* ── Desktop shell adaptations ───────────────────────────────────────────── */
 html[data-desktop-shell] .settings-push-section {
   display: none;
+}
+
+/* ── Frameless window caption controls (fused into 36px top bar) ─────────── */
+html[data-desktop-caption] {
+  --caption-button-width: 42px;
+  --caption-inset: calc(3 * var(--caption-button-width));
+}
+
+html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-caption-edge="right"] {
+  padding-right: var(--caption-inset);
+}
+
+html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-desktop-bar="panel"][data-caption-edge="right"] {
+  width: 100%;
+  min-width: 0;
+}
+
+[data-window-controls] {
+  display: none;
+}
+
+html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls] {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 300;
+  display: flex;
+  width: var(--caption-inset);
+  height: calc(var(--top-bar-height, 36px) + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+[data-window-action] {
+  display: grid;
+  place-items: center;
+  width: var(--caption-button-width);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+[data-window-action]:first-child {
+  border-left: 1px solid var(--border);
+}
+
+[data-window-action]:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+[data-window-action]:active {
+  background: var(--bg-selected);
+}
+
+[data-window-action="close"]:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+[data-window-action]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ── Outer DesktopFrame & 44px Activity Rail ─────────────────────────────── */
+.desktop-frame {
+  display: flex;
+  width: 100%;
+  height: var(--app-viewport-height, 100dvh);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.desktop-rail {
+  width: 44px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  z-index: 210;
+  user-select: none;
+}
+
+.desktop-rail-top {
+  width: 100%;
+  height: var(--top-bar-height, 36px);
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.desktop-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  width: 100%;
+}
+
+.desktop-rail-bottom {
+  padding-bottom: 10px;
+}
+
+.desktop-rail-sep {
+  width: 22px;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.desktop-rail-spacer {
+  flex: 1;
+  width: 100%;
+}
+
+.desktop-rail-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.desktop-rail-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.desktop-rail-btn.is-active {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.desktop-rail-btn.is-active::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.desktop-rail-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.desktop-rail-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.desktop-rail-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-rail-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.desktop-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.desktop-upstream-host {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* In Quick Chat mode, hide pi-web's project sidebar so only GeneralChatsView shows beside chat. */
+.desktop-mode-chats .desktop-upstream-host #session-sidebar,
+.desktop-mode-chats .desktop-upstream-host .sidebar-resize-handle {
+  display: none !important;
+}
+
+/* ── Pinned unstarted projects popover ───────────────────────────────────── */
+.desktop-pinned-popover {
+  position: fixed;
+  left: 52px;
+  top: 120px;
+  z-index: 260;
+  width: 260px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  padding: 6px;
+}
+
+.desktop-pinned-header {
+  padding: 4px 8px 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.desktop-pinned-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-pinned-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.desktop-pinned-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.desktop-pinned-open:hover {
+  background: var(--bg-hover);
+}
+
+.desktop-pinned-open small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+.desktop-pinned-remove {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.desktop-pinned-remove:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ── General Chats panel ─────────────────────────────────────────────────── */
+.desktop-chats-panel {
+  width: 260px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  min-height: 0;
+}
+
+.desktop-chats-header {
+  height: var(--top-bar-height, 36px);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.desktop-chats-title {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.desktop-chats-new-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.desktop-chats-new-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.desktop-chats-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 6px;
+}
+
+.desktop-chats-error {
+  margin: 4px 6px 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--status-error, #d13438);
+  font-size: 12px;
+}
+
+.desktop-chats-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.desktop-chats-empty-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.desktop-chats-empty-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.desktop-chats-bucket {
+  margin-bottom: 8px;
+}
+
+.desktop-chats-bucket-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desktop-chats-bucket-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.desktop-chats-bucket-toggle svg {
+  transition: transform 120ms ease;
+}
+
+.desktop-chats-bucket-toggle svg.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.desktop-chats-bucket-count {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-chats-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.desktop-chats-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.desktop-chats-row:hover {
+  background: var(--bg-hover);
+}
+
+.desktop-chats-row.is-selected {
+  background: var(--bg-selected);
+  font-weight: 500;
+}
+
+.desktop-chats-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-chats-row-time {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+/* ── Tasks View (overlay keeping AppShell mounted underneath) ────────────── */
+.desktop-tasks-page {
+  position: absolute;
+  inset: 0;
+  z-index: 220;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.desktop-tasks-topbar {
+  height: var(--top-bar-height, 36px);
+  flex: none;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.desktop-tasks-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 24px 48px;
+}
+
+.desktop-tasks-content {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.desktop-tasks-header {
+  margin-bottom: 24px;
+}
+
+.desktop-tasks-heading {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.desktop-tasks-scope {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.desktop-tasks-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.desktop-tasks-group {
+  margin-bottom: 24px;
+}
+
+.desktop-tasks-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.desktop-tasks-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-tasks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-tasks-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 100ms ease;
+}
+
+.desktop-tasks-row:hover {
+  background: var(--bg-hover);
+}
+
+.desktop-tasks-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-dim);
+}
+
+.desktop-tasks-dot[data-state="waiting"] {
+  background: var(--status-warning, #d97706);
+}
+
+.desktop-tasks-dot[data-state="running"] {
+  background: var(--accent);
+}
+
+.desktop-tasks-summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-tasks-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.desktop-tasks-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.desktop-tasks-project {
+  flex: none;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+/* ── Subtle pure-CSS archive refinement (zero upstream JSX changes) ──────── */
+.session-tree-footer .session-tree-footer-button {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
 }

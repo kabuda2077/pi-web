@@ -86,6 +86,13 @@ fn get_window_state(app: AppHandle) -> Option<WindowStatePayload> {
 }
 
 #[tauri::command]
+fn start_dragging(app: AppHandle) {
+    if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = win.start_dragging();
+    }
+}
+
+#[tauri::command]
 fn window_action(app: AppHandle, action: String) {
     let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
         return;
@@ -133,6 +140,7 @@ pub fn run() {
             open_external_url,
             get_window_state,
             window_action,
+            start_dragging,
             report_theme,
         ])
         .setup(|app| {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { TempChatSettings } from "@/extensions/inline/TempChatSettings";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTheme } from "@/hooks/useTheme";
 import { THEME_OPTIONS } from "@/lib/theme";
@@ -569,7 +570,9 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         <HttpProxyForm label={t("settings.httpProxy")} />
       </section>
 
-      <section className="settings-general-section">
+      <TempChatSettings />
+
+      <section className="settings-general-section settings-push-section">
         <h3 className="settings-general-heading">{t("settings.pushPermission")}</h3>
         <div className="settings-shell-option">
           <span>{t("settings.pushPermissionDescription")}</span>

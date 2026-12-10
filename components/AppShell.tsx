@@ -7,6 +7,7 @@ import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { OpenSessionContext } from "./open-session-context";
 import { SessionSidebar, type SelectSessionOptions, type SessionSidebarControl } from "./SessionSidebar";
 import { ChatWindow } from "./ChatWindow";
+import { useRegisterDesktopAppBridge } from "@/extensions/lib/app-bridge";
 import { EMPTY_CHAT_TOOLBAR_STATE, type ChatToolbarFeed } from "@/lib/chat-toolbar-feed";
 import { NewSessionContextBar, type NewSessionContextControl } from "./NewSessionContextBar";
 import type { ChatScrollPosition } from "@/lib/chat-scroll-position";
@@ -2456,6 +2457,19 @@ export function AppShell() {
     );
   };
 
+  useRegisterDesktopAppBridge(useMemo(() => ({
+    sessions: sessionCatalog,
+    selectedSessionId: selectedSession?.id ?? null,
+    activeCwd,
+    selectSession: (session) => handleSelectSession(session),
+    newSessionInCwd: (cwd) => handleNewSession(crypto.randomUUID(), cwd),
+    openSettings: () => {
+      setSettingsOpenAtHome(true);
+      setSettingsSection(getLastSettingsSection(projectTrustCwd));
+    },
+    refreshSessions: () => setRefreshKey((k) => k + 1),
+  }), [activeCwd, handleNewSession, handleSelectSession, projectTrustCwd, selectedSession?.id, sessionCatalog]));
+
   return (
     <OpenSessionContext.Provider value={openSessionInPage}>
     <div style={{
@@ -2517,7 +2531,7 @@ export function AppShell() {
       <div inert={rightPanelFullWidth} style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
         {/* Top bar with sidebar toggle */}
         <div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg-panel)" }}>
-        <div style={{ display: "flex", alignItems: "center", position: "relative", borderBottom: "1px solid var(--border)", height: "calc(var(--top-bar-height) + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
+        <div data-desktop-bar="center" data-caption-edge={rightPanelOpen ? undefined : "right"} style={{ display: "flex", alignItems: "center", position: "relative", borderBottom: "1px solid var(--border)", height: "calc(var(--top-bar-height) + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
           <button
             onClick={handleSidebarToggle}
              title={sidebarOpen ? translate("sidebar.hide") : translate("sidebar.show")}
@@ -3048,7 +3062,7 @@ export function AppShell() {
         } as React.CSSProperties}
       >
         {/* Right panel tab bar */}
-        <div style={{
+        <div data-desktop-bar="panel" data-caption-edge={rightPanelOpen ? "right" : undefined} style={{
           display: "flex",
           alignItems: "center",
           flexShrink: 0,

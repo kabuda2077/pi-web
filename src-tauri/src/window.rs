@@ -25,6 +25,7 @@ const INIT_SCRIPT: &str = r#"
   const mark = () => {
     if (document.documentElement) {
       document.documentElement.setAttribute("data-desktop-shell", "tauri");
+      document.documentElement.setAttribute("data-desktop-caption", "");
     }
   };
   mark();
@@ -46,7 +47,15 @@ const INIT_SCRIPT: &str = r#"
     openExternal: (url) => invoke("open_external_url", { url: String(url ?? "") }),
     focusWindow: () => invoke("focus_main_window"),
     windowAction: (action) => invoke("window_action", { action: String(action ?? "") }),
+    startDragging: () => invoke("start_dragging"),
     getWindowState: () => invoke("get_window_state"),
+    onWindowState: (callback) => {
+      const listener = (event) => {
+        if (event && event.detail) callback(event.detail);
+      };
+      window.addEventListener("pi-desktop:window-state", listener);
+      return () => window.removeEventListener("pi-desktop:window-state", listener);
+    },
     getLoadingState: () => invoke("get_loading_state"),
     loadingAction: (action) => invoke("loading_action", { action: String(action ?? "") }),
     reportTheme: (bg, dark) => invoke("report_theme", { bg: String(bg ?? ""), dark: Boolean(dark) }),
@@ -131,7 +140,7 @@ impl WindowController {
             .inner_size(1280.0, 840.0)
             .min_inner_size(640.0, 480.0)
             .visible(show_immediately)
-            .decorations(true)
+            .decorations(false)
             .resizable(true)
             .additional_browser_args("--ignore-connections-limit=127.0.0.1")
             .initialization_script(INIT_SCRIPT)
@@ -298,7 +307,13 @@ pub fn window_state_of(win: &WebviewWindow) -> WindowStatePayload {
 }
 
 fn emit_window_state(win: &WebviewWindow) {
-    let _ = win.emit("pi-desktop:window-state", window_state_of(win));
+    let state = window_state_of(win);
+    let _ = win.emit("pi-desktop:window-state", &state);
+    if let Ok(json) = serde_json::to_string(&state) {
+        let _ = win.eval(format!(
+            "window.dispatchEvent(new CustomEvent('pi-desktop:window-state', {{ detail: {json} }}))"
+        ));
+    }
 }
 
 fn is_loading_url(url: &Url) -> bool {
