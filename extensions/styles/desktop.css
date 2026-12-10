@@ -77,7 +77,16 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   outline-offset: -2px;
 }
 
-/* ── Top-bar Tasks toggle button (inside pi-web's 36px .sidebar-header) ──── */
+/* ── Top-bar icon cluster (inside pi-web's 36px .sidebar-header) ─────────── */
+/* Drop inner grid dividers between Search / Sort / Tasks so the bar breathes cleanly. */
+.sidebar-header .sidebar-search-toggle {
+  width: 32px;
+}
+
+.sidebar-header .sidebar-list-mode-toggle {
+  border-left-color: transparent;
+}
+
 .desktop-tasks-header-btn {
   position: relative;
 }
@@ -133,11 +142,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 }
 
 .desktop-sb-section + .desktop-sb-section {
-  margin-top: 4px;
-}
-
-.desktop-sb-section:has(.desktop-sb-chat-list-wrap) + .desktop-sb-section {
-  margin-top: 12px;
+  margin-top: 6px;
 }
 
 .desktop-sb-section-head {
@@ -160,8 +165,8 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
@@ -195,7 +200,15 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   border-radius: 6px;
   background: transparent;
   color: var(--text-dim);
+  opacity: 0.45;
   cursor: pointer;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.desktop-sb-section-head:hover .desktop-sb-add,
+.desktop-sb-add:focus-visible {
+  opacity: 1;
+  color: var(--text-muted);
 }
 
 .desktop-sb-add:hover:not(:disabled) {
@@ -246,8 +259,8 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   margin-top: 2px;
 }
 
-/* Aligned dead-on to pi-web's 26px text column (6px container inset + 20px left padding)
-   and right time edge (scrollbar gutter + 4px). */
+/* Flat 1-level chat rows: sit neatly under "对话" (8px left padding keeps 5px clear of the 3px selection bar),
+   while right time aligns pixel-for-pixel with SessionTree's time column. */
 .desktop-sb-chat-row {
   position: relative;
   width: 100%;
@@ -255,7 +268,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 4px 0 20px;
+  padding: 0 4px 0 8px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -305,7 +318,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 .desktop-sb-more {
   width: 100%;
   height: 24px;
-  padding: 0 6px 0 20px;
+  padding: 0 4px 0 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -430,6 +443,16 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 .session-tree-group.is-current .session-tree-group-toggle::before,
 .session-tree-group:hover .session-tree-group-toggle::before {
   background-color: var(--text-muted);
+}
+
+/* Align project session titles pixel-for-pixel with the project name after its 13px folder icon (6+5+13+4 = 28px). */
+.sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) .session-tree-session {
+  padding-left: 22px;
+}
+
+.sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) .session-tree-group-empty,
+.sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) .session-tree-more {
+  padding-left: calc(var(--session-tree-inset-left) + 22px);
 }
 
 /* Keep SessionTree directly at pi-web's native 6px/11px/26px grid with tight 2px gap below Projects. */
@@ -744,24 +767,34 @@ html[data-desktop-tasks-open] .session-tree-session.is-selected::before {
 }
 
 /* ── Pure-CSS Settings > General wide 2-column layout (0 upstream JSX changes) ── */
-.settings-general {
+/* Container lives on the General tab host so it queries .settings-general's available width
+   without adding layout containment to other Settings tabs. */
+.settings-section-host:has(> .settings-general) {
   container: general-settings / inline-size;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
-@container general-settings (min-width: 900px) {
+@container general-settings (min-width: 840px) {
+  /* height: auto prevents CSS multi-column from overflowing horizontally into 3+ columns;
+     the parent .settings-section-host provides the full-width vertical scrollbar. */
   .settings-general {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    column-gap: 32px;
-    row-gap: 24px;
-    max-width: 1040px;
-    margin-inline: auto;
-    padding: 24px 32px 36px;
+    display: block;
+    height: auto;
+    overflow: visible;
+    columns: 2;
+    column-gap: 36px;
+    column-fill: balance;
+    padding: 26px max(32px, calc((100% - 1040px) / 2)) 40px;
   }
 
   .settings-general > .settings-general-section {
-    margin-top: 0;
+    display: flow-root;
+    break-inside: avoid;
+    -webkit-column-break-inside: avoid;
+    width: 100%;
+    max-width: unset;
+    margin: 0 0 28px;
     min-width: 0;
   }
 

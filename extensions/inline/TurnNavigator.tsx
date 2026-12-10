@@ -2,6 +2,15 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { useDesktopI18n } from "@/extensions/i18n/messages";
+import {
+  buildTurnTrackItems,
+  formatGroupHeader,
+  formatTurnClock,
+  formatTurnStamp,
+  layoutTurnTrack,
+  localDayKey,
+  trackItemContainsTurn,
+} from "@/extensions/lib/turn-groups";
 import { useI18n } from "@/hooks/useI18n";
 import { hasTurnRef, isHiddenCustomMessage, splitFinalAssistantBlocks } from "@/lib/message-display";
 import type { AgentMessage, AssistantMessage, CustomMessage, UserMessage } from "@/lib/types";
@@ -26,6 +35,7 @@ interface Turn {
   firstRef: number;
   pastRef: number;
   answer: string;
+  timestamp?: number;
 }
 
 function textPreview(content: unknown): string {
@@ -39,7 +49,7 @@ function textPreview(content: unknown): string {
     .slice(0, 650)
     .replace(/!?\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/^\s*#{1,6}\s+/gm, "")
-    .replace(/\*\*|```/g, "")
+    .replace(/\*\*|```|`/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -48,6 +58,19 @@ function answerOf(message: Partial<AgentMessage> | null): string {
   return message?.role === "assistant"
     ? textPreview(splitFinalAssistantBlocks(message as AssistantMessage).answerBlocks)
     : "";
+}
+
+function nearestIndex(centers: readonly number[], y: number): number {
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < centers.length; i += 1) {
+    const dist = Math.abs(centers[i] - y);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+  }
+  return best;
 }
 
 export const TurnNavigator = memo(function TurnNavigator({
@@ -62,14 +85,18 @@ export const TurnNavigator = memo(function TurnNavigator({
   getStreamingMessage,
 }: TurnNavigatorProps) {
   const { t } = useI18n();
-  const { td } = useDesktopI18n();
+  const { locale, td } = useDesktopI18n();
 
   const turns = useMemo(() => {
     const result: Turn[] = [];
     let ref = 0;
     for (const [i, message] of messages.entries()) {
       if (turnAnchors[i]) {
-        result.push({ prompt: message as Turn["prompt"], firstRef: ref, pastRef: ref, answer: "" });
+        const prompt = message as Turn["prompt"];
+        const ts = typeof prompt.timestamp === "number" && Number.isFinite(prompt.timestamp) && prompt.timestamp > 0
+          ? prompt.timestamp
+          : undefined;
+        result.push({ prompt, firstRef: ref, pastRef: ref, answer: "", timestamp: ts });
       }
       if (hasTurnRef(message, turnAnchors[i])) ref += 1;
       const turn = result.at(-1);
@@ -79,6 +106,21 @@ export const TurnNavigator = memo(function TurnNavigator({
     }
     return result;
   }, [messages, turnAnchors]);
+
+  const trackItems = useMemo(
+    () =>
+      buildTurnTrackItems(
+        turns.map((turn, i) => ({ index: i, number: turnsBefore + i + 1, timestamp: turn.timestamp })),
+      ),
+    [turns, turnsBefore],
+  );
+
+  const latestDayKey = useMemo(() => {
+    for (let i = turns.length - 1; i >= 0; i -= 1) {
+      if (turns[i].timestamp !== undefined) return localDayKey(turns[i].timestamp!);
+    }
+    return null;
+  }, [turns]);
 
   const target = useCallback(
     (turn: Turn) => {
@@ -93,9 +135,10 @@ export const TurnNavigator = memo(function TurnNavigator({
 
   const [height, setHeight] = useState(0);
   const [active, setActive] = useState(0);
-  const [preview, setPreview] = useState<number | null>(null);
+  const [previewItemIndex, setPreviewItemIndex] = useState<number | null>(null);
   const pending = useRef<{ number: number; behavior: ScrollBehavior } | null>(null);
-  const pressedTurn = useRef<number | null>(null);
+  const pinnedActiveUntil = useRef<number>(0);
+  const pressedItem = useRef<number | null>(null);
   const track = useRef<HTMLDivElement>(null);
 
   const scrollTo = useCallback(
@@ -112,15 +155,21 @@ export const TurnNavigator = memo(function TurnNavigator({
     [scrollContainer, target],
   );
 
-  const jump = (index: number, behavior: ScrollBehavior = "smooth") => {
-    const number = turnsBefore + index + 1;
-    setPreview(number);
-    pending.current = null;
-    if (!scrollTo(turns[index], behavior)) {
-      pending.current = { number, behavior };
-      onRevealHistory();
-    }
-  };
+  const jumpToTurn = useCallback(
+    (turnIndex: number, behavior: ScrollBehavior = "smooth") => {
+      const turn = turns[turnIndex];
+      if (!turn) return;
+      const number = turnsBefore + turnIndex + 1;
+      setActive(number);
+      pinnedActiveUntil.current = Date.now() + 650;
+      pending.current = null;
+      if (!scrollTo(turn, behavior)) {
+        pending.current = { number, behavior };
+        onRevealHistory();
+      }
+    },
+    [onRevealHistory, scrollTo, turns, turnsBefore],
+  );
 
   useEffect(() => {
     const el = scrollContainer.current;
@@ -130,7 +179,19 @@ export const TurnNavigator = memo(function TurnNavigator({
     let offsets: { top: number; number: number }[] = [];
 
     const sync = () => {
-      const line = el.scrollTop + 20;
+      if (offsets.length === 0) return;
+      if (Date.now() < pinnedActiveUntil.current) return;
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (maxScroll <= 12 || el.scrollTop >= maxScroll - 24) {
+        setActive(offsets[offsets.length - 1].number);
+        return;
+      }
+      if (el.scrollTop <= 12) {
+        setActive(offsets[0].number);
+        return;
+      }
+      const progress = el.scrollTop / maxScroll;
+      const line = el.scrollTop + progress * el.clientHeight * 0.65;
       let lo = 0;
       let hi = offsets.length;
       while (lo < hi) {
@@ -141,12 +202,16 @@ export const TurnNavigator = memo(function TurnNavigator({
       setActive(offsets[Math.max(0, lo - 1)]?.number ?? turnsBefore + 1);
     };
 
+    const clearPinOnUserScroll = () => {
+      pinnedActiveUntil.current = 0;
+    };
+
     const measure = () => {
       const rect = el.getBoundingClientRect();
       const fits = body.getBoundingClientRect().left - rect.left >= 64 && el.clientHeight >= 180;
       setHeight(fits ? el.clientHeight : 0);
       if (!fits) {
-        setPreview(null);
+        setPreviewItemIndex(null);
         return;
       }
       const origin = rect.top - el.scrollTop;
@@ -169,42 +234,65 @@ export const TurnNavigator = memo(function TurnNavigator({
     observer.observe(body);
     schedule();
     el.addEventListener("scroll", sync, { passive: true });
+    el.addEventListener("wheel", clearPinOnUserScroll, { passive: true });
+    el.addEventListener("touchstart", clearPinOnUserScroll, { passive: true });
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
       el.removeEventListener("scroll", sync);
+      el.removeEventListener("wheel", clearPinOnUserScroll);
+      el.removeEventListener("touchstart", clearPinOnUserScroll);
     };
   }, [column, scrollContainer, scrollTo, target, turns, turnsBefore, visibleCount]);
 
-  if (!height || turns.length < 2) return null;
+  if (!height || turns.length < 2 || trackItems.length === 0) return null;
 
   const first = turnsBefore + 1;
   const last = turnsBefore + turns.length;
-  const current = Math.max(first, Math.min(last, preview ?? active));
-  const index = current - first;
-  const turn = turns[index];
-  const gap = Math.min(10, (height - 150) / (turns.length - 1));
-  const span = (turns.length - 1) * gap;
-  const pointerIndex = (e: PointerEvent<HTMLDivElement>) =>
-    Math.max(
-      0,
-      Math.min(turns.length - 1, Math.round((e.clientY - e.currentTarget.getBoundingClientRect().top - 10) / gap)),
-    );
-  const label = td("turnNavigator.turn", { number: current, total: last });
-  const answer =
-    preview !== null && index === turns.length - 1
-      ? answerOf(getStreamingMessage()) || turn.answer
-      : turn.answer;
+  const activeNumber = Math.max(first, Math.min(last, active || first));
+  const activeItemIndex = Math.max(
+    0,
+    trackItems.findIndex((item) => trackItemContainsTurn(item, activeNumber)),
+  );
+  const clampedPreviewIndex =
+    previewItemIndex === null ? null : Math.max(0, Math.min(trackItems.length - 1, previewItemIndex));
+  const focusedItemIndex = clampedPreviewIndex ?? activeItemIndex;
+  const previewItem = clampedPreviewIndex === null ? null : trackItems[clampedPreviewIndex];
+
+  const { centers, totalHeight } = layoutTurnTrack(trackItems, Math.max(40, height - 150));
+
+  const pointerItemIndex = (e: PointerEvent<HTMLDivElement>) =>
+    nearestIndex(centers, e.clientY - e.currentTarget.getBoundingClientRect().top);
+
+  const promptTitleOf = (turn: Turn) =>
+    isHiddenCustomMessage(turn.prompt)
+      ? t("chatMinimap.extensionTurn", { type: (turn.prompt as CustomMessage).customType })
+      : textPreview(turn.prompt.content) || t("chat.previewImage");
+
+  // Clamp card vertical center inside the visible scroll pane bounds so tall group cards never clip.
+  const navTopInViewport = (height - totalHeight) / 2;
+  const estimatedCardHalf = previewItem?.kind === "group" ? Math.min(160, (height - 24) / 2) : 64;
+  const minCardY = 12 - navTopInViewport + estimatedCardHalf;
+  const maxCardY = height - 12 - navTopInViewport - estimatedCardHalf;
+  const rawCardY = clampedPreviewIndex === null ? 10 : centers[clampedPreviewIndex];
+  const cardY = minCardY <= maxCardY ? Math.max(minCardY, Math.min(maxCardY, rawCardY)) : totalHeight / 2;
+
+  const focusedItem = trackItems[focusedItemIndex];
+  const currentAriaValue = focusedItem.kind === "turn" ? focusedItem.number : focusedItem.firstNumber;
+  const currentAriaText =
+    focusedItem.kind === "turn"
+      ? td("turnNavigator.turn", { number: focusedItem.number, total: last })
+      : `${formatGroupHeader(focusedItem, locale)} (${td("turnNavigator.groupTurns", { count: focusedItem.turnIndices.length })})`;
 
   return (
     <div
       className={styles.navigator}
-      style={{ height: span + 20 }}
+      style={{ height: totalHeight }}
       onPointerLeave={(e) => {
-        if (!track.current?.hasPointerCapture(e.pointerId)) setPreview(null);
+        if (!track.current?.hasPointerCapture(e.pointerId)) setPreviewItemIndex(null);
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setPreview(null);
+        if (!e.currentTarget.contains(e.relatedTarget)) setPreviewItemIndex(null);
       }}
     >
       <div
@@ -217,70 +305,125 @@ export const TurnNavigator = memo(function TurnNavigator({
         aria-label={td("turnNavigator.label")}
         aria-valuemin={first}
         aria-valuemax={last}
-        aria-valuenow={current}
-        aria-valuetext={label}
-        onFocus={() => setPreview(current)}
+        aria-valuenow={currentAriaValue}
+        aria-valuetext={currentAriaText}
+        onFocus={() => setPreviewItemIndex(activeItemIndex)}
         onPointerMove={(e) => {
-          const i = pointerIndex(e);
-          const number = first + i;
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) setPreview(number);
-          else if (pressedTurn.current !== number) {
-            pressedTurn.current = number;
-            jump(i, "instant");
+          const i = pointerItemIndex(e);
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+            setPreviewItemIndex(i);
+          } else if (pressedItem.current !== i) {
+            pressedItem.current = i;
+            setPreviewItemIndex(i);
+            const item = trackItems[i];
+            if (item.kind === "turn") jumpToTurn(item.turnIndex, "instant");
           }
         }}
-        onPointerEnter={(e) => setPreview(first + pointerIndex(e))}
+        onPointerEnter={(e) => setPreviewItemIndex(pointerItemIndex(e))}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
-          const i = pointerIndex(e);
-          pressedTurn.current = first + i;
-          e.currentTarget.focus({ preventScroll: true });
-          e.currentTarget.setPointerCapture(e.pointerId);
-          jump(i);
+          const i = pointerItemIndex(e);
+          pressedItem.current = i;
+          setPreviewItemIndex(i);
+          const item = trackItems[i];
+          if (item.kind === "turn") {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            jumpToTurn(item.turnIndex);
+          } else {
+            jumpToTurn(item.turnIndices[0]);
+          }
         }}
         onLostPointerCapture={() => {
-          pressedTurn.current = null;
+          pressedItem.current = null;
         }}
-        onPointerCancel={() => setPreview(null)}
+        onPointerCancel={() => setPreviewItemIndex(null)}
         onKeyDown={(e) => {
           const next = (
-            { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: turns.length - 1 } as Record<string, number>
+            {
+              ArrowDown: focusedItemIndex + 1,
+              ArrowUp: focusedItemIndex - 1,
+              Home: 0,
+              End: trackItems.length - 1,
+            } as Record<string, number>
           )[e.key];
           if (next !== undefined) {
             e.preventDefault();
-            jump(Math.max(0, Math.min(turns.length - 1, next)));
-          } else if (e.key === "Escape" && preview !== null) {
+            const clamped = Math.max(0, Math.min(trackItems.length - 1, next));
+            setPreviewItemIndex(clamped);
+            const item = trackItems[clamped];
+            jumpToTurn(item.kind === "turn" ? item.turnIndex : item.turnIndices[0]);
+          } else if (e.key === "Escape" && previewItemIndex !== null) {
             e.stopPropagation();
-            setPreview(null);
+            setPreviewItemIndex(null);
           }
         }}
       >
-        {turns.map((_, i) => (
+        {trackItems.map((item, i) => (
           <span
-            key={first + i}
+            key={item.key}
             className={styles.tick}
-            data-distance={preview === null ? undefined : Math.min(3, Math.abs(index - i))}
-            data-current={active === first + i || undefined}
-            style={{ top: 10 + i * gap }}
+            data-kind={item.kind}
+            data-distance={clampedPreviewIndex === null ? undefined : Math.min(3, Math.abs(clampedPreviewIndex - i))}
+            data-current={trackItemContainsTurn(item, activeNumber) || undefined}
+            style={{ top: centers[i] }}
           />
         ))}
       </div>
-      {preview !== null && (
-        <button
-          type="button"
-          data-turn-preview=""
-          className={styles.card}
-          style={{ top: 10 + index * gap }}
-          onClick={() => jump(index)}
-        >
-          <strong>
-            {isHiddenCustomMessage(turn.prompt)
-              ? t("chatMinimap.extensionTurn", { type: (turn.prompt as CustomMessage).customType })
-              : textPreview(turn.prompt.content) || t("chat.previewImage")}
-          </strong>
-          {answer && <span>{answer}</span>}
-          <small>{label}</small>
-        </button>
+
+      {previewItem && (
+        <div className={styles.cardBridge} style={{ top: cardY }}>
+          {previewItem.kind === "turn" ? (() => {
+            const turn = turns[previewItem.turnIndex];
+            const answer =
+              previewItem.turnIndex === turns.length - 1
+                ? answerOf(getStreamingMessage()) || turn.answer
+                : turn.answer;
+            const stamp = formatTurnStamp(turn.timestamp, latestDayKey);
+            return (
+              <button
+                type="button"
+                data-turn-preview=""
+                className={styles.card}
+                onClick={() => jumpToTurn(previewItem.turnIndex)}
+              >
+                <strong>{promptTitleOf(turn)}</strong>
+                {answer && <span>{answer}</span>}
+                <div className={styles.cardFooter}>
+                  <small>{`${previewItem.number} / ${last}`}</small>
+                  {stamp && <small>{stamp}</small>}
+                </div>
+              </button>
+            );
+          })() : (
+            <div data-turn-group-preview="" className={styles.groupCard}>
+              <div className={styles.groupHeader}>
+                <strong>{formatGroupHeader(previewItem, locale)}</strong>
+                <small>{td("turnNavigator.groupTurns", { count: previewItem.turnIndices.length })}</small>
+              </div>
+              <ul className={styles.groupList}>
+                {previewItem.turnIndices.map((turnIndex) => {
+                  const turn = turns[turnIndex];
+                  const turnNumber = turnsBefore + turnIndex + 1;
+                  const isCurrent = turnNumber === activeNumber;
+                  const clock = turn.timestamp !== undefined ? formatTurnClock(turn.timestamp) : "";
+                  return (
+                    <li key={turnNumber}>
+                      <button
+                        type="button"
+                        className={`${styles.groupItem}${isCurrent ? ` ${styles.groupItemCurrent}` : ""}`}
+                        aria-current={isCurrent ? "true" : undefined}
+                        onClick={() => jumpToTurn(turnIndex)}
+                      >
+                        {clock && <span className={styles.groupTime}>{clock}</span>}
+                        <span className={styles.groupPrompt}>{promptTitleOf(turn)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

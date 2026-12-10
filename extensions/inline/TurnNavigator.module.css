@@ -26,9 +26,15 @@
   border-radius: 1px;
   background: var(--text-dim);
   opacity: 0.45;
+  transform: translateY(-50%);
   transform-origin: left center;
   transition: width 120ms ease, opacity 120ms ease, background-color 120ms ease;
   pointer-events: none;
+}
+
+.tick[data-kind="group"] {
+  width: 16px;
+  opacity: 0.52;
 }
 
 .tick[data-current] {
@@ -37,10 +43,13 @@
   opacity: 0.95;
 }
 
-.tick[data-distance="0"] {
-  width: 20px;
-  background: var(--text);
-  opacity: 1;
+.tick[data-distance="2"] {
+  width: 12px;
+  opacity: 0.58;
+}
+
+.tick[data-distance="2"]:is([data-kind="group"], [data-current]) {
+  width: 16px;
 }
 
 .tick[data-distance="1"] {
@@ -48,39 +57,55 @@
   opacity: 0.75;
 }
 
-.tick[data-distance="2"] {
-  width: 12px;
-  opacity: 0.58;
+.tick[data-distance="1"]:is([data-kind="group"], [data-current]) {
+  width: 17px;
 }
 
-.track:focus-visible .tick[data-distance="0"] {
+.tick[data-distance="0"] {
+  width: 20px;
+  background: var(--text);
+  opacity: 1;
+}
+
+.tick[data-distance="0"][data-current] {
   background: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.track:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Hover bridge spans the gap between .track and the card so moving pointer into the card never closes it. */
+.cardBridge {
+  position: absolute;
+  left: 26px;
+  transform: translateY(-50%);
+  padding-left: 8px;
+  z-index: 32;
 }
 
 .card {
-  position: absolute;
-  left: 34px;
-  transform: translateY(-50%);
-  width: 248px;
+  width: 268px;
   max-width: calc(100vw - 120px);
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
   color: var(--text);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   text-align: left;
   cursor: pointer;
 }
 
 .card strong {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -89,16 +114,134 @@
 
 .card span {
   font-size: 11.5px;
-  line-height: 1.35;
+  line-height: 1.45;
   color: var(--text-muted);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.card small {
-  font-size: 10.5px;
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.cardFooter small {
+  font-size: 11px;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+}
+
+/* Scrollable older-day group directory card */
+.groupCard {
+  width: 304px;
+  max-width: calc(100vw - 120px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.groupHeader {
+  flex: none;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.groupHeader strong {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.groupHeader small {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupList {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.groupItem {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.groupItem:hover {
+  background: var(--bg-hover);
+}
+
+.groupItem:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.groupItemCurrent {
+  background: var(--bg-selected);
+  font-weight: 500;
+}
+
+.groupItemCurrent::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.groupTime {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupPrompt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -5,7 +5,7 @@ import { useDesktopI18n } from "@/extensions/i18n/messages";
 import { useDesktopWorkspace } from "@/extensions/lib/app-bridge";
 import { isTempChatCwd, normalizePathKey } from "@/extensions/lib/path-keys";
 import { activeTaskCount } from "@/extensions/lib/task-groups";
-import { formatRelativeTime } from "@/lib/i18n/format";
+import { formatShortRelativeTime } from "@/lib/i18n/format";
 import { projectNameOf, type SidebarListMode } from "@/lib/session-tree";
 
 const INITIAL_CHATS_VISIBLE = 5;
@@ -187,7 +187,7 @@ export function DesktopSidebarSlot({
                   || workspace.activity.subagentsActiveSessionIds.has(session.id);
                 const state = waiting ? "waiting" : running ? "running" : undefined;
                 const time = Number.isFinite(Date.parse(session.modified))
-                  ? formatRelativeTime(session.modified, locale)
+                  ? formatShortRelativeTime(session.modified, locale)
                   : "";
                 return (
                   <li key={session.id}>
