@@ -1,0 +1,84 @@
+name: Upstream Release Watcher
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional specific upstream tag (defaults to latest agegr/pi-web release)"
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check for new upstream pi-web release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          CURRENT=$(node -p "require('./scripts/desktop/upstream-meta.json').upstreamTag")
+          if [ -n "$INPUT_TAG" ]; then
+            LATEST="$INPUT_TAG"
+          else
+            LATEST=$(curl -fsSL https://api.github.com/repos/agegr/pi-web/releases/latest | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.tag_name || '')")
+          fi
+          echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          if [ -z "$LATEST" ] || [ "$LATEST" = "$CURRENT" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge upstream tag and open PR
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_TAG: ${{ steps.check.outputs.latest }}
+          OLD_TAG: ${{ steps.check.outputs.current }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/agegr/pi-web.git || true
+          git fetch upstream tag "$NEW_TAG"
+
+          REPORT=$(node scripts/desktop/upstream-follow.mjs "$NEW_TAG")
+          BRANCH="follow/$NEW_TAG"
+          git checkout -B "$BRANCH"
+
+          if git merge --no-edit "$NEW_TAG"; then
+            node -e "
+              const fs = require('fs');
+              const p = 'scripts/desktop/upstream-meta.json';
+              const meta = JSON.parse(fs.readFileSync(p, 'utf8'));
+              meta.upstreamTag = process.env.NEW_TAG;
+              fs.writeFileSync(p, JSON.stringify(meta, null, 2) + '\n');
+            "
+            git add scripts/desktop/upstream-meta.json
+            git commit -m "chore(desktop): record upstream tag $NEW_TAG"
+            git push -f origin "$BRANCH"
+
+            gh pr create \
+              --title "chore(upstream): follow pi-web $NEW_TAG" \
+              --body "Automated upstream merge from \`$OLD_TAG\` to \`$NEW_TAG\`.\n\n\`\`\`\n$REPORT\n\`\`\`" \
+              --head "$BRANCH" || true
+          else
+            echo "Merge had conflicts — manual resolution required for $NEW_TAG"
+            echo "$REPORT"
+            exit 1
+          fi

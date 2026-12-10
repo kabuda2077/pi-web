@@ -4,8 +4,14 @@
    or sidebar.css. */
 
 /* ── Desktop shell adaptations ───────────────────────────────────────────── */
-html[data-desktop-shell] .settings-push-section {
+html[data-desktop-shell] .settings-push-section,
+html[data-desktop-shell] .new-session-meta-arrow,
+html[data-desktop-shell] .new-session-update {
   display: none;
+}
+
+.desktop-rail-update {
+  color: var(--accent);
 }
 
 /* ── Frameless window caption controls (fused into 36px top bar) ─────────── */

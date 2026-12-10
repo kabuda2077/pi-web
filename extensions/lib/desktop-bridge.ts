@@ -9,6 +9,12 @@ export interface DesktopWindowState {
   fullscreen: boolean;
 }
 
+export interface DesktopUpdateInfo {
+  available: boolean;
+  version: string | null;
+  body: string | null;
+}
+
 export interface PiDesktopHost {
   readonly version: number;
   revealFile(filePath: string): Promise<boolean>;
@@ -18,6 +24,8 @@ export interface PiDesktopHost {
   startDragging(): Promise<void>;
   getWindowState(): Promise<DesktopWindowState | null>;
   onWindowState(callback: (state: DesktopWindowState) => void): () => void;
+  checkForUpdate(): Promise<DesktopUpdateInfo>;
+  installUpdate(): Promise<void>;
 }
 
 declare global {

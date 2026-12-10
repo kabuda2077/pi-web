@@ -9,6 +9,7 @@ import {
   DesktopAppBridgeRegistrarContext,
   type DesktopAppBridge,
 } from "@/extensions/lib/app-bridge";
+import { useDesktopHost } from "@/extensions/lib/desktop-bridge";
 import { activeTaskCount } from "@/extensions/lib/task-groups";
 import { isTempChatCwd, normalizePathKey } from "@/extensions/lib/path-keys";
 import { WindowControls } from "@/extensions/frame/WindowControls";
@@ -31,6 +32,23 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
   const [pickerError, setPickerError] = useState("");
   const [pinnedProjects, setPinnedProjects] = useState<string[]>([]);
   const [pinnedMenuOpen, setPinnedMenuOpen] = useState(false);
+  const host = useDesktopHost();
+  const [updateVersion, setUpdateVersion] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
+
+  useEffect(() => {
+    if (!host) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void host.checkForUpdate().then((info) => {
+        if (active && info?.available && info.version) setUpdateVersion(info.version);
+      }).catch(() => {});
+    }, 5000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [host]);
 
   const sessions = useMemo(() => bridge?.sessions ?? [], [bridge]);
   const activity = useTaskActivity();
@@ -223,6 +241,24 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
           <div className="desktop-rail-spacer" data-desktop-drag="" />
 
           <div className="desktop-rail-group desktop-rail-bottom">
+            {host && updateVersion && (
+              <button
+                type="button"
+                className="desktop-rail-btn desktop-rail-update"
+                disabled={updating}
+                title={updating ? td("rail.updating") : td("rail.updateAvailable", { version: updateVersion })}
+                aria-label={updating ? td("rail.updating") : td("rail.updateAvailable", { version: updateVersion })}
+                onClick={() => {
+                  if (updating) return;
+                  setUpdating(true);
+                  void host.installUpdate().catch(() => setUpdating(false));
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 19V5M5 12l7-7 7 7" />
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               className="desktop-rail-btn"

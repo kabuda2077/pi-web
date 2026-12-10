@@ -59,6 +59,8 @@ const INIT_SCRIPT: &str = r#"
     getLoadingState: () => invoke("get_loading_state"),
     loadingAction: (action) => invoke("loading_action", { action: String(action ?? "") }),
     reportTheme: (bg, dark) => invoke("report_theme", { bg: String(bg ?? ""), dark: Boolean(dark) }),
+    checkForUpdate: () => invoke("check_for_update"),
+    installUpdate: () => invoke("install_update"),
   });
 
   if (location.protocol !== "tauri:" && location.hostname !== "tauri.localhost") {

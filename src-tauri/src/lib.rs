@@ -4,6 +4,7 @@ mod job_object;
 mod loopback;
 mod security;
 mod tray;
+mod updater;
 mod webview_recovery;
 mod window;
 
@@ -131,6 +132,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             get_loading_state,
@@ -142,6 +144,8 @@ pub fn run() {
             window_action,
             start_dragging,
             report_theme,
+            updater::check_for_update,
+            updater::install_update,
         ])
         .setup(|app| {
             let resource_dir = app.path().resource_dir().ok();

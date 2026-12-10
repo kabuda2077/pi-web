@@ -1,0 +1,45 @@
+name: Desktop CI
+
+on:
+  push:
+    branches: [desktop-v2, main]
+  pull_request:
+    branches: [desktop-v2, main]
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Lint desktop and touched files
+        run: npx eslint extensions/ app/api/desktop/ scripts/desktop/
+
+      - name: Extension unit tests
+        run: node --experimental-strip-types --test "extensions/tests/*.test.mjs"
+
+      - name: Upstream drift guardrail
+        run: node scripts/desktop/upstream-drift.mjs
+
+      - name: Rust shell tests
+        working-directory: src-tauri
+        run: cargo test

@@ -14,6 +14,21 @@ Clean-slate Windows desktop client for [agegr/pi-web](https://github.com/agegr/p
 3. **Never edit `lib/i18n/messages/*`, `bin/pi-web.js`, `app/globals.css`, or upstream tests.**
 4. **Enforce drift limits.** Run `node scripts/desktop/upstream-drift.mjs` before every commit.
 
+## Build & Verify
+
+```powershell
+# Typecheck, lint, extension tests, drift guardrail, Rust tests
+.\node_modules\.bin\tsc.cmd --noEmit
+.\node_modules\.bin\eslint.cmd extensions/ app/api/desktop/ scripts/desktop/
+node --experimental-strip-types --test "extensions/tests/*.test.mjs"
+node scripts/desktop/upstream-drift.mjs
+(cd src-tauri; cargo test)
+
+# Build standalone payload + Windows NSIS installer (~52 MiB) & verify runtime
+node scripts/desktop/build.mjs
+node scripts/desktop/verify.mjs
+```
+
 ## Following Upstream Releases (Merge Workflow)
 
 ```powershell
