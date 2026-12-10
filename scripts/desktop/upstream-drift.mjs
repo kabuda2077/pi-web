@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 /**
- * Measures how far modified upstream files have drifted from the synced
- * upstream tag, splitting cosmetic edits (styles/tokens) from structural edits
- * (logic/JSX/hooks). Fails if any file crosses the structural threshold so this
- * branch never silently turns into a heavy unmergeable fork.
+ * Architectural boundary check against the synced upstream tag.
+ *
+ * Instead of arbitrary line-count caps, this enforces the two invariants that
+ * actually keep `git merge <upstream-tag>` effortless:
+ *   1. Forbidden core files (lib/, hooks/, bin/, SessionTree.tsx, upstream CSS)
+ *      are never modified directly.
+ *   2. Every modified upstream file must be explicitly registered with a clear
+ *      reason in `scripts/desktop/upstream-meta.json`.
+ *
+ * Hunk counts and line totals are reported as visibility metrics.
  *
  * Usage:
  *   node scripts/desktop/upstream-drift.mjs [baseline-ref]
@@ -16,10 +22,14 @@ const rootDir = path.resolve(import.meta.dirname, "..", "..");
 const meta = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "upstream-meta.json"), "utf8"));
 const git = (...args) => execFileSync("git", args, { cwd: rootDir, encoding: "utf8" }).trim();
 
-const COSMETIC = /className=|style=\{|var\(--|^\s*(?:import\s+["']@\/extensions\/styles\/|\/\*\*?|\/\/|\*)/;
-
 function isOwned(file) {
   return meta.ownedPrefixes.some((prefix) => file.startsWith(prefix));
+}
+
+function isForbidden(file) {
+  return (meta.forbiddenUpstreamPrefixes ?? []).some((prefix) =>
+    prefix.endsWith("/") ? file.startsWith(prefix) : file === prefix,
+  );
 }
 
 const baseline = process.argv[2] || meta.upstreamTag;
@@ -32,46 +42,52 @@ const modifiedUpstream = statusLines
   .map((line) => line.slice(2))
   .filter((file) => !isOwned(file));
 
+const allowed = meta.allowedUpstreamFiles ?? {};
+
 const rows = modifiedUpstream.map((file) => {
   const diff = git("diff", "-U0", baseline, "--", file);
-  let cosmetic = 0;
-  let structural = 0;
+  let hunks = 0;
+  let lines = 0;
   for (const line of diff.split(/\r?\n/)) {
+    if (line.startsWith("@@ ")) {
+      hunks += 1;
+      continue;
+    }
     if (!/^[+-]/.test(line) || /^(?:\+\+\+|---)/.test(line)) continue;
-    const body = line.slice(1).trim();
-    if (!body) continue;
-    if (COSMETIC.test(body)) cosmetic += 1;
-    else structural += 1;
+    if (line.slice(1).trim()) lines += 1;
   }
-  return { file, cosmetic, structural, total: cosmetic + structural };
+  const forbidden = isForbidden(file);
+  const registered = Object.prototype.hasOwnProperty.call(allowed, file);
+  return { file, hunks, lines, forbidden, registered };
 });
 
-rows.sort((a, b) => b.structural - a.structural);
+rows.sort((a, b) => b.hunks - a.hunks || b.lines - a.lines);
 
-const { maxStructuralPerFile, maxTotalStructural } = meta.driftLimits;
-let totalCosmetic = 0;
-let totalStructural = 0;
 const violations = [];
+let totalHunks = 0;
+let totalLines = 0;
 
 console.log(`Upstream baseline: ${baseline}`);
-console.log(`${"file".padEnd(40)} ${"total".padStart(6)} ${"cosmetic".padStart(9)} ${"structural".padStart(11)}  status`);
+console.log(`${"file".padEnd(36)} ${"hunks".padStart(6)} ${"lines".padStart(7)}  status`);
 for (const row of rows) {
-  totalCosmetic += row.cosmetic;
-  totalStructural += row.structural;
-  const over = row.structural > maxStructuralPerFile;
-  if (over) violations.push(`${row.file} (${row.structural} > ${maxStructuralPerFile})`);
+  totalHunks += row.hunks;
+  totalLines += row.lines;
+  let status = "ok";
+  if (row.forbidden) {
+    status = "FORBIDDEN";
+    violations.push(`${row.file} is in forbiddenUpstreamPrefixes`);
+  } else if (!row.registered) {
+    status = "UNREGISTERED";
+    violations.push(`${row.file} is not registered in allowedUpstreamFiles`);
+  }
   console.log(
-    `${row.file.padEnd(40)} ${String(row.total).padStart(6)} ${String(row.cosmetic).padStart(9)} ${String(row.structural).padStart(11)}  ${over ? "OVER LIMIT" : "ok"}`,
+    `${row.file.padEnd(36)} ${String(row.hunks).padStart(6)} ${String(row.lines).padStart(7)}  ${status}`,
   );
 }
 
-console.log(`\nUpstream files modified: ${rows.length} | cosmetic: ${totalCosmetic} | structural: ${totalStructural} (limit ${maxTotalStructural})`);
-
-if (totalStructural > maxTotalStructural) {
-  violations.push(`total structural drift (${totalStructural} > ${maxTotalStructural})`);
-}
+console.log(`\nUpstream files modified: ${rows.length} | total hunks: ${totalHunks} | changed lines: ${totalLines}`);
 
 if (violations.length > 0) {
-  console.error(`\nDrift guardrail FAILED:\n  - ${violations.join("\n  - ")}`);
+  console.error(`\nUpstream boundary check FAILED:\n  - ${violations.join("\n  - ")}`);
   process.exit(1);
 }

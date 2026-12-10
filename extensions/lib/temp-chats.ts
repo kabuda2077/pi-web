@@ -78,9 +78,9 @@ export async function setTempChatRoot(
 }
 
 /**
- * Reserves an empty directory for the next Quick Chat started by `holder`.
+ * Reserves an empty directory for the next chat started by `holder`.
  * Reuses the holder's existing empty folder, else scans newest-first for any
- * unused empty folder under the active root, else creates `chat-<uuid>`.
+ * unused empty folder under the active root, else creates `YYYY-MM-DD-HHmm`.
  */
 export async function reserveTempChat(
   isUsed: (cwd: string) => boolean,

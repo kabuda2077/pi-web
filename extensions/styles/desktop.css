@@ -260,11 +260,51 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 }
 
 /* Flat 1-level chat rows: sit neatly under "对话" (8px left padding keeps 5px clear of the 3px selection bar),
-   while right time aligns pixel-for-pixel with SessionTree's time column. */
-.desktop-sb-chat-row {
+   while right time swaps cleanly for quick actions (rename / archive / delete) on hover. */
+.desktop-sb-chat-item {
   position: relative;
-  width: 100%;
+  display: flex;
+  align-items: center;
   height: var(--row-height, 28px);
+  border-radius: 7px;
+  transition: background-color var(--motion-hover-out, 120ms) ease-out;
+}
+
+.desktop-sb-chat-item:hover {
+  background: var(--bg-hover);
+  transition-duration: 0s;
+}
+
+.desktop-sb-chat-item.is-selected {
+  background: var(--bg-selected);
+}
+
+.desktop-sb-chat-item.is-selected::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.desktop-sb-chat-item.is-confirming {
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  background: rgba(239, 68, 68, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.35);
+}
+
+.desktop-sb-chat-item.is-renaming {
+  padding: 0 4px;
+}
+
+.desktop-sb-chat-row {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -277,27 +317,86 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--motion-hover-out, 120ms) ease-out;
 }
 
-.desktop-sb-chat-row:hover {
-  background: var(--bg-hover);
-  transition-duration: 0s;
+.desktop-sb-chat-actions {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding-right: 3px;
 }
 
-.desktop-sb-chat-row.is-selected {
+.desktop-sb-chat-item:hover .desktop-sb-chat-actions,
+.desktop-sb-chat-item:focus-within .desktop-sb-chat-actions {
+  display: flex;
+}
+
+.desktop-sb-chat-item:hover .desktop-sb-chat-time,
+.desktop-sb-chat-item:focus-within .desktop-sb-chat-time {
+  display: none;
+}
+
+.desktop-sb-chat-action {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.desktop-sb-chat-action:hover {
   background: var(--bg-selected);
+  color: var(--text);
 }
 
-.desktop-sb-chat-row.is-selected::before {
-  content: "";
-  position: absolute;
-  top: 7px;
-  bottom: 7px;
-  left: 0;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
+.desktop-sb-chat-action.is-danger:hover {
+  color: var(--danger, #dc2626);
+}
+
+.desktop-sb-chat-rename {
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.desktop-sb-chat-confirm-btn {
+  flex: none;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.desktop-sb-chat-confirm-btn:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.desktop-sb-chat-confirm-btn.is-danger {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--danger, #dc2626);
+}
+
+.desktop-sb-chat-confirm-btn.is-danger:hover {
+  background: rgba(239, 68, 68, 0.12);
 }
 
 .desktop-sb-chat-title {

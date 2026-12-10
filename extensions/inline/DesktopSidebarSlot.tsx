@@ -7,6 +7,7 @@ import { isTempChatCwd, normalizePathKey } from "@/extensions/lib/path-keys";
 import { activeTaskCount } from "@/extensions/lib/task-groups";
 import { formatShortRelativeTime } from "@/lib/i18n/format";
 import { projectNameOf, type SidebarListMode } from "@/lib/session-tree";
+import type { SessionInfo } from "@/lib/types";
 
 const INITIAL_CHATS_VISIBLE = 5;
 
@@ -68,15 +69,24 @@ export function DesktopSidebarSlot({
   listMode = "projects",
   archivedSessionIds,
   projectCount = 0,
+  onRenameSession,
+  onArchiveSession,
+  onDeleteSession,
 }: {
   listMode?: SidebarListMode;
   archivedSessionIds?: ReadonlySet<string>;
   projectCount?: number;
+  onRenameSession?: (session: SessionInfo, nextName: string) => Promise<void>;
+  onArchiveSession?: (sessionId: string) => void;
+  onDeleteSession?: (sessionId: string) => Promise<void>;
 }) {
   const workspace = useDesktopWorkspace();
   const { locale, td } = useDesktopI18n();
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const [showAllChats, setShowAllChats] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const generalChats = useMemo(() => {
     if (!workspace) return [];
@@ -189,11 +199,67 @@ export function DesktopSidebarSlot({
                 const time = Number.isFinite(Date.parse(session.modified))
                   ? formatShortRelativeTime(session.modified, locale)
                   : "";
+                const canMutate = !session.transient && !running;
+                if (renamingId === session.id) {
+                  const commit = () => {
+                    const value = renameDraft;
+                    setRenamingId(null);
+                    if (value !== title) void onRenameSession?.(session, value);
+                  };
+                  return (
+                    <li key={session.id} className="desktop-sb-chat-item is-renaming">
+                      <input
+                        type="text"
+                        className="desktop-sb-chat-rename"
+                        value={renameDraft}
+                        aria-label={td("chats.rename")}
+                        autoFocus
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={commit}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            commit();
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setRenamingId(null);
+                          }
+                        }}
+                      />
+                    </li>
+                  );
+                }
+                if (confirmDeleteId === session.id) {
+                  return (
+                    <li key={session.id} className="desktop-sb-chat-item is-confirming">
+                      <span className="desktop-sb-chat-title" title={title}>
+                        {title}
+                      </span>
+                      <button
+                        type="button"
+                        className="desktop-sb-chat-confirm-btn is-danger"
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          void onDeleteSession?.(session.id);
+                        }}
+                      >
+                        {td("chats.confirmDelete")}
+                      </button>
+                      <button
+                        type="button"
+                        className="desktop-sb-chat-confirm-btn"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        {td("chats.cancel")}
+                      </button>
+                    </li>
+                  );
+                }
                 return (
-                  <li key={session.id}>
+                  <li key={session.id} className={`desktop-sb-chat-item${selected ? " is-selected" : ""}`}>
                     <button
                       type="button"
-                      className={`desktop-sb-chat-row${selected ? " is-selected" : ""}`}
+                      className="desktop-sb-chat-row"
                       aria-current={selected ? "page" : undefined}
                       onClick={() => workspace.openSession(session)}
                     >
@@ -203,6 +269,69 @@ export function DesktopSidebarSlot({
                       </span>
                       {time && <span className="desktop-sb-chat-time">{time}</span>}
                     </button>
+                    {canMutate && (onRenameSession || onArchiveSession || onDeleteSession) && (
+                      <span className="desktop-sb-chat-actions">
+                        {onRenameSession && (
+                          <button
+                            type="button"
+                            className="desktop-sb-chat-action"
+                            title={td("chats.rename")}
+                            aria-label={td("chats.rename")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteId(null);
+                              setRenameDraft(session.name?.trim() || title);
+                              setRenamingId(session.id);
+                            }}
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                          </button>
+                        )}
+                        {onArchiveSession && (
+                          <button
+                            type="button"
+                            className="desktop-sb-chat-action"
+                            title={td("chats.archive")}
+                            aria-label={td("chats.archive")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onArchiveSession(session.id);
+                            }}
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="2" y="4" width="20" height="5" rx="1" />
+                              <path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" />
+                              <path d="M10 13h4" />
+                            </svg>
+                          </button>
+                        )}
+                        {onDeleteSession && (
+                          <button
+                            type="button"
+                            className="desktop-sb-chat-action is-danger"
+                            title={td("chats.delete")}
+                            aria-label={td("chats.delete")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (e.shiftKey) void onDeleteSession(session.id);
+                              else {
+                                setRenamingId(null);
+                                setConfirmDeleteId(session.id);
+                              }
+                            }}
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M3 6h18" />
+                              <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                            </svg>
+                          </button>
+                        )}
+                      </span>
+                    )}
                   </li>
                 );
               })}

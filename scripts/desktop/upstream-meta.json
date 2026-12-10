@@ -1,9 +1,27 @@
 {
   "upstreamRepo": "agegr/pi-web",
   "upstreamTag": "v0.21.0",
-  "driftLimits": {
-    "maxStructuralPerFile": 60,
-    "maxTotalStructural": 200
+  "forbiddenUpstreamPrefixes": [
+    "lib/",
+    "hooks/",
+    "bin/",
+    "components/SessionTree.tsx",
+    "app/globals.css",
+    "app/sidebar.css",
+    "app/settings.css"
+  ],
+  "allowedUpstreamFiles": {
+    "app/layout.tsx": "Load desktop stylesheet after upstream styles",
+    "app/page.tsx": "Wrap AppShell in DesktopFrame provider",
+    "components/AppShell.tsx": "Register app bridge, render Tasks overlay, mask quick-chat window title",
+    "components/SessionSidebar.tsx": "Mount desktop sidebar slots, top-bar Tasks button, and unread-markers guard",
+    "components/ChatWindow.tsx": "Mount left-gutter TurnNavigator",
+    "components/MarkdownBody.tsx": "Dispatch desktop file-link right-click menu",
+    "components/FileViewer.tsx": "Render Reveal in Explorer button",
+    "components/ModelsConfig.tsx": "Mount model import default context window controls and catalog auto-fill",
+    "components/SettingsPanel.tsx": "Mount chat folder setting",
+    "next.config.ts": "Enable standalone output for bundled desktop runtime",
+    "eslint.config.mjs": "Ignore Rust target/build artifacts"
   },
   "watchedContracts": [
     "next.config.ts",
