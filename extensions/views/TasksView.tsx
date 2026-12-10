@@ -34,7 +34,6 @@ export function TasksView({ sessions, activity, tempChatCwds, onOpenSession }: T
 
   return (
     <section className="desktop-tasks-page" aria-label={td("tasks.title")}>
-      <div className="desktop-tasks-topbar" data-desktop-drag="" data-caption-edge="right" />
       <div className="desktop-tasks-scroll">
         <div className="desktop-tasks-content">
           <header className="desktop-tasks-header">

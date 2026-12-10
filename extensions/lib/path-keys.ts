@@ -9,6 +9,7 @@ export function normalizePathKey(value: string): string {
   return isWin ? canonical.replaceAll("/", "\\").toLowerCase() : canonical;
 }
 
+/** Recognizes a chat directory registered in desktop config.json. */
 export function isTempChatCwd(cwd: string, cwds: readonly string[]): boolean {
   if (!cwd || cwds.length === 0) return false;
   const target = normalizePathKey(cwd);

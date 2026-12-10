@@ -118,7 +118,10 @@ import { isPageAttended, subscribePageAttention } from "@/lib/user-attention";
 import { useFilesPlacement } from "@/hooks/useFilesPlacement";
 import { useI18n } from "@/hooks/useI18n";
 import { useDesktopTempChatCwds } from "@/extensions/lib/app-bridge";
+import { useDesktopI18n } from "@/extensions/i18n/messages";
+import { DesktopArchivedRow, DesktopSidebarSlot, DesktopTasksHeaderButton } from "@/extensions/inline/DesktopSidebarSlot";
 import { isTempChatCwd } from "@/extensions/lib/path-keys";
+import { adaptDesktopTreeRows, displayDesktopProject, filterDesktopProjectChoices } from "@/extensions/lib/sidebar-rows";
 import { useIsMobile, useTouchRows } from "@/hooks/useIsMobile";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
@@ -1370,9 +1373,14 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     [today, recentCollapsed],
   );
   const desktopTempChatCwds = useDesktopTempChatCwds();
+  const { td: desktopTd } = useDesktopI18n();
   const sidebarSessions = useMemo(
-    () => (desktopTempChatCwds.length ? allSessions.filter((s) => !isTempChatCwd(s.cwd, desktopTempChatCwds)) : allSessions),
-    [allSessions, desktopTempChatCwds],
+    () => (listMode === "recent" ? allSessions : allSessions.filter((s) => !isTempChatCwd(s.cwd, desktopTempChatCwds))),
+    [allSessions, desktopTempChatCwds, listMode],
+  );
+  const treeCurrentProject = useMemo(
+    () => (currentProject && !isTempChatCwd(currentProject.root, desktopTempChatCwds) ? currentProject : null),
+    [currentProject, desktopTempChatCwds],
   );
   const model = useMemo(() => buildSessionTree({
     sessions: sidebarSessions,
@@ -1381,27 +1389,31 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     awaitingIds: awaitingInputSessionIds,
     unreadIds: unreadSessionIds,
     selectedSessionId,
-    currentProject,
+    currentProject: treeCurrentProject,
     groupExpansion: shownGroupExpansion,
     moreShown,
     pinnedCollapsed,
     listMode,
     recent: recentList,
-  }), [sidebarSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
+  }), [sidebarSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, treeCurrentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
+  const desktopTreeRows = useMemo(
+    () => adaptDesktopTreeRows(model.rows, listMode, desktopTempChatCwds, desktopTd("rail.chats")),
+    [model.rows, listMode, desktopTempChatCwds, desktopTd],
+  );
   // Built while the archive view is rendered, its way out included: it
   // leaves as it was, not empty.
   const archiveMounted = archiveMotion.archiveMounted;
   const archiveCollapsedSet = useMemo(() => new Set(archiveCollapsed), [archiveCollapsed]);
   const archiveRows = useMemo(() => (archiveMounted ? buildArchiveRows({
-    sessions: sidebarSessions,
+    sessions: allSessions,
     uiState,
     runningIds: runningSessionIds,
     awaitingIds: awaitingInputSessionIds,
     unreadIds: unreadSessionIds,
     selectedSessionId,
-    currentProject,
+    currentProject: treeCurrentProject,
     collapsed: archiveCollapsedSet,
-  }) : []), [archiveMounted, sidebarSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, archiveCollapsedSet]);
+  }) : []), [archiveMounted, allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, treeCurrentProject, archiveCollapsedSet]);
   // The archive's projects, top to bottom, folded or not.
   const archiveGroups = useMemo(
     () => archiveRows.flatMap((row) => (row.kind === "archive-group" ? [row] : [])),
@@ -1443,8 +1455,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   // with the names the user gave them.
   const projectNames = uiState.projectNames;
   const projectChoiceList = useMemo(
-    () => mergeProjectChoices(model.projects, recentProjects, projectNames),
-    [model.projects, recentProjects, projectNames],
+    () => filterDesktopProjectChoices(mergeProjectChoices(model.projects, recentProjects, projectNames), desktopTempChatCwds),
+    [model.projects, recentProjects, projectNames, desktopTempChatCwds],
   );
 
   // What both pickers show for this cwd: the project, its worktrees where the
@@ -1456,12 +1468,12 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     const listed = showWorktreeSwitcher && worktreeState !== null;
     return {
       cwd: selectedCwd,
-      project: withProjectAlias(selectedProject, projectNames),
+      project: displayDesktopProject(withProjectAlias(selectedProject, projectNames), desktopTempChatCwds, desktopTd("rail.chats")),
       worktrees: listed ? worktreeState.worktrees.map(({ path, branch, isMain }) => ({ path, branch, isMain })) : null,
       currentWorktreePath: listed ? currentWorktreePath : null,
       projects: projectChoiceList,
     };
-  }, [selectedCwd, selectedProject, showWorktreeSwitcher, worktreeState, currentWorktreePath, projectChoiceList, projectNames]);
+  }, [selectedCwd, selectedProject, showWorktreeSwitcher, worktreeState, currentWorktreePath, projectChoiceList, projectNames, desktopTempChatCwds, desktopTd]);
   const newSessionContextRef = useRef(newSessionContext);
   newSessionContextRef.current = newSessionContext;
   const newSessionContextSignature = newSessionContextKey(newSessionContext);
@@ -2785,6 +2797,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
         >
           <ClockIcon size={15} />
         </button>
+        <DesktopTasksHeaderButton />
       </div>
 
       {/* Sessions: every project's sessions, or the archive. A tab's panel,
@@ -2835,13 +2848,23 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
           <div className="sidebar-sessions-views">
             {/* Kept mounted under the archive view, so going back finds it as
                 it was: inert while the archive slides in, then hidden. */}
-            <div className="sidebar-sessions-view" hidden={archiveMotion.mainHidden} inert={archiveMotion.mainInert}>
+            <div className="sidebar-sessions-view" data-list-mode={listMode} hidden={archiveMotion.mainHidden} inert={archiveMotion.mainInert}>
+              <DesktopSidebarSlot
+                listMode={listMode}
+                archivedSessionIds={archiveIndex.ids}
+                projectCount={model.projects.length}
+              />
               <SessionTree
                 {...treeProps}
-                rows={model.rows}
+                rows={desktopTreeRows}
                 emptyLabel={t("sidebar.noSessions")}
                 reveal={treeReveal}
                 onRevealHandled={handleRevealHandled}
+              />
+              <DesktopArchivedRow
+                count={archivedCount}
+                label={t("sidebar.archivedCount", { count: archivedCount })}
+                onOpen={() => openArchiveView()}
               />
             </div>
             {/* Mounted while open and on its way out, inert then, so nothing

@@ -26,6 +26,11 @@ function holders(): Map<string, string> {
   return (g[HELD_SYMBOL] ??= new Map());
 }
 
+function formatTempChatBaseName(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+}
+
 function isEmptyDirectory(dirPath: string): boolean {
   try {
     const dir = opendirSync(dirPath);
@@ -117,8 +122,18 @@ export async function reserveTempChat(
     }
 
     if (!chosen) {
-      chosen = join(root, `chat-${randomUUID()}`);
-      mkdirSync(chosen, { mode: 0o700 });
+      const base = formatTempChatBaseName();
+      for (let suffix = 1; ; suffix += 1) {
+        const candidate = join(root, suffix === 1 ? base : `${base}-${suffix}`);
+        try {
+          mkdirSync(candidate, { mode: 0o700 });
+          chosen = candidate;
+          break;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException)?.code === "EEXIST" && suffix < 1000) continue;
+          throw error;
+        }
+      }
       try {
         config.tempChats.cwds.push(chosen);
         save();

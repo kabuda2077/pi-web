@@ -7,7 +7,10 @@ import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { OpenSessionContext } from "./open-session-context";
 import { SessionSidebar, type SelectSessionOptions, type SessionSidebarControl } from "./SessionSidebar";
 import { ChatWindow } from "./ChatWindow";
-import { useRegisterDesktopAppBridge } from "@/extensions/lib/app-bridge";
+import { useDesktopTempChatCwds, useRegisterDesktopAppBridge } from "@/extensions/lib/app-bridge";
+import { useDesktopI18n } from "@/extensions/i18n/messages";
+import { DesktopTasksOverlay } from "@/extensions/inline/DesktopTasksOverlay";
+import { isTempChatCwd } from "@/extensions/lib/path-keys";
 import { EMPTY_CHAT_TOOLBAR_STATE, type ChatToolbarFeed } from "@/lib/chat-toolbar-feed";
 import { NewSessionContextBar, type NewSessionContextControl } from "./NewSessionContextBar";
 import type { ChatScrollPosition } from "@/lib/chat-scroll-position";
@@ -1753,7 +1756,11 @@ export function AppShell() {
   // Subagent work tabs: like files, only the active one is mounted.
   const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
   const activeLongLivedTab = longLivedTabs.find((tab) => tab.id === activeFileTabId) ?? null;
-  const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
+  const desktopTempChatCwds = useDesktopTempChatCwds();
+  const { td: desktopTd } = useDesktopI18n();
+  const activeCwdName = activeCwd
+    ? (isTempChatCwd(activeCwd, desktopTempChatCwds) ? desktopTd("rail.chats") : getFileName(activeCwd) || activeCwd)
+    : null;
   const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";
 
   useEffect(() => {
@@ -3029,6 +3036,7 @@ export function AppShell() {
               </div>
             )
           ) : null}
+          <DesktopTasksOverlay />
         </div>
       </div>
 
