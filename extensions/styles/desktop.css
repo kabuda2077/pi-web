@@ -785,10 +785,13 @@ html[data-desktop-tasks-open] .session-tree-session.is-selected::before {
   font-size: 11.5px;
 }
 
-/* ── Left TurnNavigator: restore symmetric 16px right padding without right minimap ── */
-.new-session-hero,
-.chat-input-shell {
+/* ── Left TurnNavigator: align composer & hero without right minimap, preserving scrollbar gutter ── */
+.new-session-hero {
   padding-right: 16px !important;
+}
+
+.chat-input-shell {
+  padding-right: calc(16px + var(--chat-scrollbar, 0px)) !important;
 }
 
 /* ── Chat file-link themed context menu ──────────────────────────────────── */
