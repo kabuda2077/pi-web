@@ -132,7 +132,6 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             get_loading_state,
@@ -148,6 +147,13 @@ pub fn run() {
             updater::install_update,
         ])
         .setup(|app| {
+            // Only initialize the updater plugin when `plugins.updater` is configured
+            // (signed release builds), so local/unsigned builds never fail at startup.
+            if app.config().plugins.0.contains_key("updater") {
+                if let Err(err) = app.handle().plugin(tauri_plugin_updater::Builder::new().build()) {
+                    eprintln!("updater plugin disabled: {err}");
+                }
+            }
             let resource_dir = app.path().resource_dir().ok();
             let paths = AppPaths::resolve(resource_dir);
             let desktop_log = RollingLog::new(paths.logs_dir.join("desktop.log"));

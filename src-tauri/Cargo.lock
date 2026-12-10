@@ -2634,6 +2634,7 @@ name = "pi-desktop"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "dunce",
  "serde",
  "serde_json",
  "tauri",

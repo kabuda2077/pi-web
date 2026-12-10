@@ -30,8 +30,11 @@ impl AppPaths {
         let data_dir = resolve_data_dir();
         let logs_dir = data_dir.join("logs");
 
-        // Packaged layout: resources/server/server.js + resources/node/node.exe
-        if let Some(res_dir) = resource_dir {
+        // Packaged layout: <resource_dir>/server/server.js + <resource_dir>/node/node.exe
+        // Strip Windows \\?\ verbatim prefix via `dunce` so Node.js / Next.js / node-pty
+        // receive ordinary drive-letter paths.
+        if let Some(raw_res_dir) = resource_dir {
+            let res_dir = dunce::simplified(&raw_res_dir).to_path_buf();
             let server_dir = res_dir.join("server");
             let node_path = res_dir.join("node").join("node.exe");
             let launcher_path = server_dir
