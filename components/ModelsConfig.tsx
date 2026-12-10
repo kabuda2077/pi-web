@@ -5,6 +5,8 @@ import { LLAMA_CPP_PROVIDER_ID } from "@/lib/provider-listing";
 import { useState, useEffect, useCallback, useId, useMemo, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { ModelCatalogPreset, ModelCatalogRecommendation } from "@/lib/model-catalog";
+import { mergeCatalogPresetIntoModel, parseImportContextWindow, runModelImportEnrichment, saveImportDefaults, withImportDefaults, withoutImportDefaults, type ModelImportStatus } from "@/extensions/lib/model-import";
+import { ModelImportControls } from "@/extensions/inline/ModelImportControls";
 import type { DiscoveredModel } from "@/lib/model-discovery";
 import { ContextWindowError, normalizeContextWindowOverrides, withContextWindowOverride } from "@/lib/model-context";
 import { sameModelsConfigDraft } from "@/lib/settings-draft";
@@ -133,6 +135,7 @@ interface ModelEntry {
 }
 
 interface ProviderEntry {
+  piWebImportContextWindow?: number | string;
   name?: string;
   baseUrl?: string;
   api?: string;
@@ -340,11 +343,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 // ── Provider detail ───────────────────────────────────────────────────────────
 
-function ProviderDetail({ name, editingName, fallbackLabel, provider, onChange, onEditingNameChange, onRename, onDelete, onAddModels, enabledModels }: {
+function ProviderDetail({ name, editingName, fallbackLabel, provider, onChange, onEditingNameChange, onRename, onDelete, onAddModels, importStatus, enabledModels }: {
   name: string; editingName: string; fallbackLabel: string; provider: ProviderEntry;
   onChange: (p: ProviderEntry) => void; onEditingNameChange: (n: string) => void;
   onRename: (n: string) => void; onDelete: () => void;
-  onAddModels: (models: DiscoveredModel[]) => void; enabledModels: EnabledModelsController;
+  onAddModels: (models: DiscoveredModel[]) => void; importStatus?: ModelImportStatus | null; enabledModels: EnabledModelsController;
 }) {
   const { t } = useI18n();
   const [discoveryState, setDiscoveryState] = useState<ModelDiscoveryState>({ phase: "idle" });
@@ -472,6 +475,8 @@ function ProviderDetail({ name, editingName, fallbackLabel, provider, onChange, 
       <ConfigField label="API">
         <Select value={provider.api ?? ""} onChange={(v) => set("api", v || undefined)} options={API_OPTIONS} />
       </ConfigField>
+
+      <ModelImportControls provider={provider} importStatus={importStatus ?? null} onChange={onChange} />
 
       <ConfigField label="Headers">
         <HeaderListEditor
@@ -2003,6 +2008,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
    * applies it like every other visible edit; Rename applies it right away.
    */
   const [providerNameDraft, setProviderNameDraft] = useState<{ provider: string; name: string } | null>(null);
+  const [importStatus, setImportStatus] = useState<ModelImportStatus | null>(null);
 
   /** Resolves true once the lists and runtime names have been replaced. */
   const refreshAuthProviders = useCallback(() => fetch("/api/auth/providers")
@@ -2019,8 +2025,8 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
   useEffect(() => {
     fetch("/api/models-config")
       .then((r) => readJsonOrThrow<ModelsJson>(r))
-      .then((d) => {
-        const normalized = d.providers ? d : { ...d, providers: {} };
+      .then((d) => withImportDefaults(d.providers ? d : { ...d, providers: {} }))
+      .then((normalized) => {
         setConfig(normalized);
         setSavedConfig(normalized);
         savedProvidersRef.current = new Set(Object.keys(normalized.providers ?? {}));
@@ -2173,23 +2179,31 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
   }, []);
 
   const addDiscoveredModels = useCallback((providerName: string, discovered: DiscoveredModel[]) => {
+    let addedIds: string[] = [];
+    let baseUrl: string | undefined;
+    let defaultCtx: number | undefined;
     setConfig((prev) => {
-      const known = new Set((prev.providers?.[providerName]?.models ?? []).map((model) => model.id));
-      trackAddedModels(
-        savedModelIdsRef.current,
-        providerName,
-        discovered.filter((model) => !known.has(model.id)).length,
-      );
       const provider = prev.providers?.[providerName] ?? {};
+      baseUrl = provider.baseUrl;
+      defaultCtx = parseImportContextWindow(provider.piWebImportContextWindow);
       const models = [...(provider.models ?? [])];
       const existingIds = new Set(models.map((model) => model.id));
-      for (const discoveredModel of discovered) {
-        if (existingIds.has(discoveredModel.id)) continue;
-        existingIds.add(discoveredModel.id);
-        // Keeps the capabilities the upstream published (#856).
-        models.push({ ...discoveredModel });
+      const fresh = discovered.filter((model) => !existingIds.has(model.id));
+      addedIds = fresh.map((model) => model.id);
+      trackAddedModels(savedModelIdsRef.current, providerName, fresh.length);
+      for (const discoveredModel of fresh) {
+        models.push(mergeCatalogPresetIntoModel({ ...discoveredModel }, undefined, defaultCtx));
       }
       return { ...prev, providers: { ...(prev.providers ?? {}), [providerName]: { ...provider, models } } };
+    });
+    runModelImportEnrichment(providerName, addedIds, baseUrl, setImportStatus, (presets, idSet) => {
+      setConfig((prev) => {
+        const provider = prev.providers?.[providerName];
+        if (!provider?.models) return prev;
+        const ctx = parseImportContextWindow(provider.piWebImportContextWindow);
+        const models = provider.models.map((m) => (idSet.has(m.id) && presets.has(m.id) ? mergeCatalogPresetIntoModel(m, presets.get(m.id), ctx) : m));
+        return { ...prev, providers: { ...(prev.providers ?? {}), [providerName]: { ...provider, models } } };
+      });
     });
   }, []);
 
@@ -2363,9 +2377,10 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
       const res = await fetch("/api/models-config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
+        body: JSON.stringify(withoutImportDefaults(draft)),
       });
       await readJsonOrThrow(res);
+      await saveImportDefaults(draft);
       setSavedOk(true);
       setSavedConfig(draft);
       setTimeout(() => setSavedOk(false), 2000);
@@ -2445,6 +2460,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
           onRename={(n) => renameProvider(selection.name, n)}
           onDelete={() => deleteProvider(selection.name)}
           onAddModels={(models) => addDiscoveredModels(selection.name, models)}
+          importStatus={importStatus?.provider === selection.name ? importStatus : null}
           enabledModels={enabledModels}
         />
       );

@@ -1,0 +1,104 @@
+.navigator {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  user-select: none;
+}
+
+.track {
+  position: relative;
+  width: 28px;
+  height: 100%;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+}
+
+.tick {
+  position: absolute;
+  left: 4px;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-dim);
+  opacity: 0.45;
+  transform-origin: left center;
+  transition: width 120ms ease, opacity 120ms ease, background-color 120ms ease;
+  pointer-events: none;
+}
+
+.tick[data-current] {
+  width: 16px;
+  background: var(--accent);
+  opacity: 0.95;
+}
+
+.tick[data-distance="0"] {
+  width: 20px;
+  background: var(--text);
+  opacity: 1;
+}
+
+.tick[data-distance="1"] {
+  width: 15px;
+  opacity: 0.75;
+}
+
+.tick[data-distance="2"] {
+  width: 12px;
+  opacity: 0.58;
+}
+
+.track:focus-visible .tick[data-distance="0"] {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.card {
+  position: absolute;
+  left: 34px;
+  transform: translateY(-50%);
+  width: 248px;
+  max-width: calc(100vw - 120px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card strong {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card span {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card small {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}

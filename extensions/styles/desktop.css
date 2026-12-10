@@ -634,3 +634,114 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   border-top: 1px solid var(--border);
   border-radius: 0;
 }
+
+/* ── Left TurnNavigator: restore symmetric 16px right padding without right minimap ── */
+.new-session-hero,
+.chat-input-shell {
+  padding-right: 16px !important;
+}
+
+/* ── Chat file-link themed context menu ──────────────────────────────────── */
+.desktop-context-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 184px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.desktop-context-menu-item {
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.desktop-context-menu-item:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.desktop-context-menu-item:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.desktop-context-menu-sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--border);
+}
+
+/* ── Model import default context window controls ────────────────────────── */
+.desktop-model-import-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.desktop-model-import-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.desktop-model-import-input[aria-invalid="true"] {
+  border-color: var(--danger, #dc2626);
+}
+
+.desktop-model-import-status {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* ── Pure-CSS Settings > General wide 2-column layout (0 upstream JSX changes) ── */
+.settings-general {
+  container: general-settings / inline-size;
+}
+
+@container general-settings (min-width: 900px) {
+  .settings-general {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 32px;
+    row-gap: 24px;
+    max-width: 1040px;
+    margin-inline: auto;
+    padding: 24px 32px 36px;
+  }
+
+  .settings-general > .settings-general-section {
+    margin-top: 0;
+    min-width: 0;
+  }
+
+  .settings-general .settings-chat-options,
+  .settings-general .settings-builtin-tools,
+  .settings-general .settings-language-options,
+  .settings-general .settings-shell-option,
+  .settings-general .settings-theme-options {
+    max-width: unset;
+  }
+}

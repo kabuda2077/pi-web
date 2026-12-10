@@ -12,6 +12,7 @@ import {
 import { activeTaskCount } from "@/extensions/lib/task-groups";
 import { isTempChatCwd, normalizePathKey } from "@/extensions/lib/path-keys";
 import { WindowControls } from "@/extensions/frame/WindowControls";
+import { FileLinkMenu } from "@/extensions/inline/DesktopFileActions";
 import { GeneralChatsView } from "@/extensions/views/GeneralChatsView";
 import { TasksView } from "@/extensions/views/TasksView";
 import { projectNameOf } from "@/lib/session-tree";
@@ -299,6 +300,7 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
         </div>
 
         <WindowControls />
+        <FileLinkMenu />
 
         {pickerOpen && (
           <DirectoryPicker

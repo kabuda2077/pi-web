@@ -45,7 +45,8 @@ import { MarkdownBody } from "./MarkdownBody";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { getUserMessageDraftImages, getUserMessageText } from "@/lib/composer-images";
 import { DirectoryPicker } from "./DirectoryPicker";
-import { ChatMinimap, useMessageRefs } from "./ChatMinimap";
+import { useMessageRefs } from "./ChatMinimap";
+import { TurnNavigator } from "@/extensions/inline/TurnNavigator";
 import { QuoteSelectionPopover } from "./QuoteSelectionPopover";
 import { ExtensionStatusBar } from "./ExtensionStatusBar";
 import { AnsiText } from "./AnsiText";
@@ -144,7 +145,7 @@ interface Props {
   /** Keeps the completion sound's audio running until the returned release is called. */
   holdAudio?: () => () => void;
 }
-const CHAT_MINIMAP_WIDTH = 36;
+const CHAT_MINIMAP_WIDTH = 0;
 const CHAT_COLUMN_PADDING = 16;
 
 // One update check per page. Every fresh composer mounts the header again
@@ -1388,11 +1389,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
           </div>
         </div>
         {isMobile || pendingScrollRestore ? null : (
-          <ChatMinimap
+          <TurnNavigator
             messages={messages}
             getStreamingMessage={getStreamingMessage}
             scrollContainer={scrollContainerRef}
+            column={messageContentRef}
             messageRefs={messageRefs}
+            visibleCount={visibleCount}
             onRevealHistory={revealHistoryForMinimap}
             turnsBefore={earlierTurnCount}
             turnAnchors={turnAnchors}

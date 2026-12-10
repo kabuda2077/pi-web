@@ -4,6 +4,7 @@ import { createContext, Fragment, memo, useContext, useMemo, useState, type Comp
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import type { Element, Root } from "hast";
 import { useI18n } from "@/hooks/useI18n";
+import { openFileLinkContextMenu } from "@/extensions/inline/DesktopFileActions";
 import { copyText } from "@/lib/clipboard";
 import { resolveLocalFileHref, resolveLocalFileLink, shouldOpenLocalFileInApp, type FileLinkTarget } from "@/lib/file-links";
 import { encodeFilePathForApi } from "@/lib/file-paths";
@@ -232,7 +233,12 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
 
       return (
         <MarkdownLinkContext.Provider value={true}>
-          <a href={href} {...props} onClick={handleClick}>
+          <a
+            href={href}
+            {...props}
+            onClick={handleClick}
+            onContextMenu={(event) => openFileLinkContextMenu(event, fileLink.path, () => openFile(fileLink.path, fileLink.target))}
+          >
             {children}
           </a>
         </MarkdownLinkContext.Provider>
