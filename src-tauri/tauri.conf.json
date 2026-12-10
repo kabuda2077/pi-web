@@ -7,19 +7,7 @@
     "frontendDist": "./frontend"
   },
   "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Pi Desktop",
-        "width": 1280,
-        "height": 840,
-        "minWidth": 640,
-        "minHeight": 480,
-        "visible": false,
-        "decorations": false,
-        "resizable": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }

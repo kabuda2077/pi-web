@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/server": "server",
+      "resources/node": "node",
+      "resources/build.json": "build.json"
+    }
+  }
+}

@@ -1,26 +1,195 @@
-use tauri::Manager;
+mod backend;
+mod config;
+mod job_object;
+mod loopback;
+mod security;
+mod tray;
+mod webview_recovery;
+mod window;
 
-/// Phase 0 Tauri v2 shell entry point.
-/// Phase 1 will attach: Node 22 sidecar + Win32 Job Object, system tray,
-/// idle WebView reclamation, WebView2 ProcessFailed recovery, and local file actions.
+use backend::{Backend, BackendStatus};
+use config::{AppPaths, RollingLog, StateStore, ThemeSnapshot};
+use serde::Serialize;
+use std::sync::Arc;
+use tauri::{AppHandle, Manager, RunEvent, State};
+use window::{window_state_of, WindowController, WindowStatePayload, MAIN_WINDOW_LABEL};
+
+struct AppServices {
+    backend: Backend,
+    windows: WindowController,
+    store: StateStore,
+}
+
+#[derive(Serialize)]
+struct LoadingStatePayload {
+    status: BackendStatus,
+    theme: Option<ThemeSnapshot>,
+}
+
+#[tauri::command]
+fn get_loading_state(services: State<'_, AppServices>) -> LoadingStatePayload {
+    LoadingStatePayload {
+        status: services.backend.status(),
+        theme: services.store.snapshot().theme,
+    }
+}
+
+#[tauri::command]
+fn loading_action(app: AppHandle, services: State<'_, AppServices>, action: String) {
+    match action.as_str() {
+        "retry" => {
+            let app_clone = app.clone();
+            let windows = services.windows.clone();
+            services.backend.restart(Arc::new(move |status| {
+                windows.handle_backend_status(&app_clone, status);
+            }));
+        }
+        "logs" => {
+            let _ = security::open_folder(&services.backend.paths().logs_dir);
+        }
+        "quit" => {
+            services.backend.mark_quitting();
+            services.backend.stop();
+            app.exit(0);
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+fn focus_main_window(app: AppHandle, services: State<'_, AppServices>) {
+    services.windows.show_main(&app);
+}
+
+#[tauri::command]
+fn reveal_file(services: State<'_, AppServices>, file_path: String) -> bool {
+    let ok = security::reveal_in_explorer(&file_path);
+    if !ok {
+        services
+            .backend
+            .log(&format!("reveal_file refused or missing: {}", &file_path[..file_path.len().min(200)]));
+    }
+    ok
+}
+
+#[tauri::command]
+fn open_external_url(services: State<'_, AppServices>, url: String) -> Result<(), String> {
+    security::open_external(&url).inspect_err(|err| {
+        services.backend.log(err);
+    })
+}
+
+#[tauri::command]
+fn get_window_state(app: AppHandle) -> Option<WindowStatePayload> {
+    app.get_webview_window(MAIN_WINDOW_LABEL)
+        .map(|win| window_state_of(&win))
+}
+
+#[tauri::command]
+fn window_action(app: AppHandle, action: String) {
+    let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    match action.as_str() {
+        "minimize" => {
+            let _ = win.minimize();
+        }
+        "toggle-maximize" => {
+            if win.is_maximized().unwrap_or(false) {
+                let _ = win.unmaximize();
+            } else {
+                let _ = win.maximize();
+            }
+        }
+        "close" => {
+            let _ = win.close();
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+fn report_theme(services: State<'_, AppServices>, bg: String, dark: bool) {
+    if bg.len() == 7 && bg.starts_with('#') && bg[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+        services.store.set_theme(ThemeSnapshot { bg, dark });
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+            if let Some(services) = app.try_state::<AppServices>() {
+                services.windows.show_main(app);
             }
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .invoke_handler(tauri::generate_handler![
+            get_loading_state,
+            loading_action,
+            focus_main_window,
+            reveal_file,
+            open_external_url,
+            get_window_state,
+            window_action,
+            report_theme,
+        ])
         .setup(|app| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-            }
+            let resource_dir = app.path().resource_dir().ok();
+            let paths = AppPaths::resolve(resource_dir);
+            let desktop_log = RollingLog::new(paths.logs_dir.join("desktop.log"));
+            desktop_log.write_line(&format!(
+                "starting Pi Desktop {} ({}, server={})",
+                app.package_info().version,
+                if paths.packaged { "packaged" } else { "dev" },
+                paths.server_dir.display()
+            ));
+
+            let store = StateStore::open(&paths.data_dir);
+            let backend = Backend::new(paths, desktop_log.clone());
+            let windows = WindowController::new(backend.clone(), store.clone(), desktop_log);
+
+            let app_handle = app.handle().clone();
+            let windows_for_tray = windows.clone();
+            let windows_for_restart = windows.clone();
+            let backend_for_restart = backend.clone();
+            tray::build_tray(
+                app.handle(),
+                backend.clone(),
+                move |handle| windows_for_tray.show_main(handle),
+                move |handle| {
+                    let h = handle.clone();
+                    let w = windows_for_restart.clone();
+                    backend_for_restart.restart(Arc::new(move |status| {
+                        w.handle_backend_status(&h, status);
+                    }));
+                },
+            )?;
+
+            windows.open_main(app.handle(), true)?;
+
+            let windows_cb = windows.clone();
+            backend.start(Arc::new(move |status| {
+                windows_cb.handle_backend_status(&app_handle, status);
+            }));
+
+            app.manage(AppServices {
+                backend,
+                windows,
+                store,
+            });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run Pi Desktop");
+        .build(tauri::generate_context!())
+        .expect("failed to build Pi Desktop");
+
+    app.run(|app_handle, event| {
+        if let RunEvent::Exit = event {
+            if let Some(services) = app_handle.try_state::<AppServices>() {
+                services.backend.mark_quitting();
+                services.backend.stop();
+            }
+        }
+    });
 }
