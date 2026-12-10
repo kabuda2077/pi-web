@@ -1,0 +1,26 @@
+{
+  "upstreamRepo": "agegr/pi-web",
+  "upstreamTag": "v0.21.0",
+  "driftLimits": {
+    "maxStructuralPerFile": 60,
+    "maxTotalStructural": 200
+  },
+  "watchedContracts": [
+    "next.config.ts",
+    "bin/pi-web.js",
+    "bin/rotate-preview-secrets.js",
+    "bin/run-records.js",
+    "app/layout.tsx",
+    "app/page.tsx",
+    "app/api/agent/running/route.ts",
+    "app/api/agent/debug/route.ts",
+    "lib/browser-notifications.ts"
+  ],
+  "ownedPrefixes": [
+    "src-tauri/",
+    "extensions/",
+    "app/api/desktop/",
+    "scripts/desktop/",
+    ".github/workflows/desktop-"
+  ]
+}

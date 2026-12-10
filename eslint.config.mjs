@@ -3,7 +3,7 @@ import typescript from "eslint-config-next/typescript";
 
 const eslintConfig = [
   // demo/ is a separate Next.js project with its own lint config.
-  { ignores: ["demo/**", ".claude/**"] },
+  { ignores: ["demo/**", ".claude/**", "src-tauri/**", "desktop/**", "test-results/**"] },
   ...coreWebVitals,
   ...typescript,
   {

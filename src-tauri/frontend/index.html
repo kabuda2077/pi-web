@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pi Desktop</title>
+  <style>
+    :root { --bg: #ffffff; --fg: #1a1a1a; --muted: #5e6673; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #1a1a1a; --fg: #e8e8e8; --muted: #a4a4a4; } }
+    html, body { height: 100%; margin: 0; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+    .status { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="status" id="status">Starting Pi Desktop…</div>
+</body>
+</html>

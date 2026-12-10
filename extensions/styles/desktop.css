@@ -1,0 +1,9 @@
+/* Pi Desktop v2 style overrides.
+   Loaded after pi-web's stylesheets in app/layout.tsx so equal-specificity
+   rules override upstream without modifying app/globals.css, settings.css,
+   or sidebar.css. */
+
+/* Hide browser Web Push registration in desktop shell (native notifications are used). */
+html[data-desktop-shell] .settings-push-section {
+  display: none;
+}

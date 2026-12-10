@@ -1,0 +1,274 @@
+{
+  "piWeb": "0.21.0",
+  "node": "v26.12.1",
+  "failures": {
+    "app/api/files/manage-route.test.mjs :: a link is deleted itself, not its target": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/files/write-route.test.mjs :: a save only replaces an existing regular file inside the roots": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/files/write-route.test.mjs :: a save over a file that changed since it was read is refused": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/files/write-route.test.mjs :: a save refuses a malformed body": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/git/diff/route.test.mjs :: a tracked file turned into a link is not shown as its target's diff": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/git/diff/route.test.mjs :: allows a Windows junction after its target is explicitly allowed": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/mcp/route-add.test.mjs :: a fresh folder with a link to nothing under .pi is not offered the step, and the step refuses it": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/models-config/route.test.mjs :: a dangling models.json symbolic link is refused instead of replaced": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/models-config/route.test.mjs :: a symlinked models.json keeps its link: Save writes through it to its target": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/skills/content/route.test.mjs :: app\\api\\skills\\content\\route.test.mjs": {
+      "count": 1,
+      "why": ""
+    },
+    "app/api/worktrees/route.test.mjs :: a removed worktree's folder still on disk is answered as removed, not as a plain folder (#1925)": {
+      "count": 1,
+      "why": ""
+    },
+    "components/SessionSidebar.test.mjs :: a deleted family's stored drafts go with it, only once the server deleted it": {
+      "count": 1,
+      "why": ""
+    },
+    "hooks/useSkipOffscreenRows.test.mjs :: a font change, and a font that finished loading, re-measure every skipped row the same way": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/codemode-settings.test.mjs :: writing Code mode keeps other settings and leaves an unchanged file alone": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/codemode-settings.test.mjs :: writing the inline budget keeps codemode.mode and other settings, and empties nothing it did not fill": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/codemode-settings.test.mjs :: writing the mode keeps codemode.inlineBudget and other settings, and \"on\" removes what only it filled": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/directory-browser.test.mjs :: lists directories and directory symlinks without returning files": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/extension-ui-theme.test.mjs :: lib\\extension-ui-theme.test.mjs": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/git-changes.test.mjs :: an aborted request stops its Git children instead of running them out": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/mcp-config-read.test.mjs :: a project file is read only where its real path is allowed": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/mcp-config-read.test.mjs :: one entry is read for a route the way the listing reads it, link rule included": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/mcp-config-read.test.mjs :: the global file follows a link wherever it leads; a dangling one reads as no file": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/pi-sdk-internals.test.mjs :: refuses to load when pi-web cannot resolve the SDK at all": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/plugin-updates.test.mjs :: a project .npmrc cannot send the web password to the registry it names": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/project-command-env.test.mjs :: direct bash updates the platform PATH key": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/project-trust.test.mjs :: a folder opened through a link is trusted exactly, as trust.json keys it by its real path": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/project-trust.test.mjs :: a folder that changed under the step is refused unwritten and untrusted": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/project-trust.test.mjs :: the fresh check also counts links to nothing, which existsSync skips": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/project-trust.test.mjs :: the scan below a fresh folder finds each kind of project, deep enough and no further": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/project-trust.test.mjs :: trusting reports the decision it wrote, so a failed read afterwards cannot fail it": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/regular-file.test.mjs :: a regular file is read whole, a missing one is undefined, and anything else throws without blocking": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rotate-preview-secrets.test.mjs :: reports unwritable and leaves the manifest untouched on a read-only dir": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: Stop unwinds a command waiting on confirm and closes its UI": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: Stop unwinds a command waiting on custom and closes its UI": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: Stop unwinds a command waiting on editor and closes its UI": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: Stop unwinds a command waiting on input and closes its UI": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: Stop unwinds a command waiting on select and closes its UI": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: a card module outside the command's folder is not claimed": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: a card's messages reach onMessage, and each redraw sends its props": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: a command's card placed in the panel hands its prompt back: idle, not awaiting, Stop leaves it open": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: a float card waits on the person as a panel does; a claim outside a command is ignored": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a ! command sent while a prompt waits for its admission is refused: the prompt has arrived": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a failing event listener cannot reject prompt completion": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a run an extension command starts is announced once, when it settles": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a run an extension command waits for is announced once, after the command": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a run that leaves subagents at work announces only the run after their last report (#1434)": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a steer joins a run beside a ! command; a prompt that would start a run still waits for it": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a stopped run an extension command waits for stays stopped after the command": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: a stopped run announces nothing, and its prompt_done says it was stopped": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: accepted prompt failures still finish through the event stream": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: an exact system prompt is reported by get_state without touching the SDK prompt state": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: an extension command that starts no run announces nothing (#1345)": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: completion notification waits for an accepted agent run to become idle": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: prompt admission continues after the preceding preflight rejects": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: prompt admission waits for the preceding preflight and keeps overlapping runs counted": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: prompt commands reject when SDK preflight fails": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: prompt commands wait for SDK preflight acceptance before acknowledging": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/rpc-manager-shutdown.test.mjs :: queued prompt commands forward their streaming behavior and acknowledge acceptance": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/startup-issues.integration.test.mjs :: a broken extension, a conflict and a throwing session_start reach every stream, under the same ids": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/subagent-input.test.mjs :: rejects files outside cwd, including symlink targets": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/subagent-isolation.test.mjs :: worktree isolation rejects non-git directories": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/terminal-manager.test.mjs :: native PTY starts after install and repeated creation reuses the same workspace process": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/terminal-manager.test.mjs :: unclaimed creations expire without requiring a browser cleanup request": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/web-plugins.test.mjs :: a module is read inside its real folder, with TypeScript's types stripped": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/web-plugins.test.mjs :: only registrations for the session's tools, inside their folders, with a module extension resolve": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/worktree.test.mjs :: a worktree folder left without its .git pointer resolves back to its repo": {
+      "count": 1,
+      "why": ""
+    },
+    "lib/worktree.test.mjs :: worktree removal accepts a path that runs through a link": {
+      "count": 1,
+      "why": ""
+    }
+  }
+}
