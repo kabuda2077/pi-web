@@ -39,6 +39,7 @@ export function DesktopTasksHeaderButton() {
   if (!workspace) return null;
 
   const taskCount = activeTaskCount(workspace.activity);
+  const hasAwaiting = workspace.activity.awaitingInputSessionIds.size > 0;
   const label = taskCount > 0 ? `${td("rail.tasks")} (${taskCount})` : td("rail.tasks");
 
   return (
@@ -67,9 +68,10 @@ export function DesktopTasksHeaderButton() {
         <path d="M13 17h7.5" />
       </svg>
       {taskCount > 0 && (
-        <span className="desktop-tasks-header-badge" aria-hidden="true">
-          {taskCount > 99 ? "99+" : taskCount}
-        </span>
+        <span
+          className={`desktop-tasks-header-dot${hasAwaiting ? " is-awaiting" : ""}`}
+          aria-hidden="true"
+        />
       )}
     </button>
   );

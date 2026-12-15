@@ -83,12 +83,12 @@ export function WindowControls() {
       onClick={() => void host.windowAction(action)}
     >
       <svg
-        width="15"
-        height="15"
-        viewBox="0 0 24 24"
+        width="12"
+        height="12"
+        viewBox="0 0 12 12"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.65"
+        strokeWidth="1"
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
@@ -100,15 +100,15 @@ export function WindowControls() {
 
   return (
     <div data-window-controls="">
-      {button("minimize", td("window.minimize"), "M5.5 14.5h13")}
+      {button("minimize", td("window.minimize"), "M1.5 6h9")}
       {button(
         "toggle-maximize",
         td(maximized ? "window.restore" : "window.maximize"),
         maximized
-          ? "M8.5 7.5V6a2 2 0 0 1 2-2H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-1.5M6.8 8.5h6.4a2.3 2.3 0 0 1 2.3 2.3v6.4a2.3 2.3 0 0 1-2.3 2.3H6.8a2.3 2.3 0 0 1-2.3-2.3v-6.4a2.3 2.3 0 0 1 2.3-2.3z"
-          : "M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z",
+          ? "M3.5 3.5V2.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1M2.5 3.5h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z"
+          : "M2.5 1.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z",
       )}
-      {button("close", td("window.close"), "M6.5 6.5l11 11m0-11-11 11")}
+      {button("close", td("window.close"), "M1.75 1.75l8.5 8.5M10.25 1.75l-8.5 8.5")}
     </div>
   );
 }

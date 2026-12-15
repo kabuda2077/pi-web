@@ -13,7 +13,7 @@ html[data-desktop-shell] .new-session-update {
 /* ── Frameless window caption controls (fused into 36px top bar) ─────────── */
 html[data-desktop-caption] {
   --caption-button-width: 42px;
-  --caption-inset: calc(3 * var(--caption-button-width));
+  --caption-inset: calc(3 * var(--caption-button-width) + 1px);
 }
 
 html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-caption-edge="right"] {
@@ -35,9 +35,11 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   right: 0;
   z-index: 300;
   display: flex;
+  box-sizing: border-box;
   width: var(--caption-inset);
   height: calc(var(--top-bar-height, 36px) + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
+  border-left: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
 }
@@ -52,10 +54,6 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-}
-
-[data-window-action]:first-child {
-  border-left: 1px solid var(--border);
 }
 
 [data-window-action]:hover {
@@ -78,35 +76,41 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 }
 
 /* ── Top-bar icon cluster (inside pi-web's 36px .sidebar-header) ─────────── */
-/* Drop inner grid dividers between Search / Sort / Tasks so the bar breathes cleanly. */
+/* Drop inner grid dividers between Search / Sort / Tasks while keeping all
+   three cells strictly equal-width and centered. */
 .sidebar-header .sidebar-search-toggle {
+  box-sizing: border-box;
   width: 32px;
+  padding: 0;
+}
+
+.sidebar-header .sidebar-search-toggle > svg {
+  width: 15px;
+  height: 15px;
 }
 
 .sidebar-header .sidebar-list-mode-toggle {
-  border-left-color: transparent;
+  border-left: 0;
 }
 
-.desktop-tasks-header-btn {
+.sidebar-header .desktop-tasks-header-btn {
   position: relative;
 }
 
-.desktop-tasks-header-badge {
+.desktop-tasks-header-dot {
   position: absolute;
-  top: 4px;
-  right: 3px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3.5px;
-  border-radius: 7px;
+  top: 8px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
   background: var(--accent);
-  color: var(--accent-contrast, #ffffff);
-  font-size: 9.5px;
-  font-weight: 700;
-  line-height: 14px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--bg-panel);
   pointer-events: none;
+}
+
+.desktop-tasks-header-dot.is-awaiting {
+  background: var(--warning, #d97706);
 }
 
 /* ── Flat 2-level sidebar sections (pi-web native 2-axis grid: 11px / 26px) ── */
