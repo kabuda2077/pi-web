@@ -1,15 +1,33 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import type { SidebarMenuAnchor } from "@/components/SidebarMenu";
+import { ArchiveIcon, MoreIcon, PinIcon, SpinnerIcon } from "@/components/SidebarIcons";
+import type { DesktopChatRow } from "@/extensions/hooks/useDesktopSidebar";
 import { useDesktopI18n } from "@/extensions/i18n/messages";
 import { useDesktopWorkspace } from "@/extensions/lib/app-bridge";
-import { isTempChatCwd, normalizePathKey } from "@/extensions/lib/path-keys";
+import { normalizePathKey } from "@/extensions/lib/path-keys";
 import { activeTaskCount } from "@/extensions/lib/task-groups";
+import { useI18n } from "@/hooks/useI18n";
 import { formatShortRelativeTime } from "@/lib/i18n/format";
+import type { SessionFamily } from "@/lib/session-family";
 import { projectNameOf, type SidebarListMode } from "@/lib/session-tree";
-import type { SessionInfo } from "@/lib/types";
+import { sessionRowTitle } from "@/components/SessionTree";
 
 const INITIAL_CHATS_VISIBLE = 5;
+
+export interface DesktopChatRowHandlers {
+  renamingRootId: string | null;
+  confirmDeleteRootId: string | null;
+  activeMenuRowKey: string | null;
+  onArchiveFamily: (family: SessionFamily) => void;
+  onOpenRowMenu: (row: DesktopChatRow, anchor: SidebarMenuAnchor, opener: HTMLElement | null) => void;
+  onRowContextMenu: (row: DesktopChatRow, event: ReactMouseEvent) => void;
+  onRenameCommit: (family: SessionFamily, value: string) => void;
+  onRenameCancel: () => void;
+  onDeleteConfirm: (family: SessionFamily) => void;
+  onDeleteCancel: () => void;
+}
 
 /**
  * Tasks toggle button placed inside pi-web's 36px sidebar header bar
@@ -59,41 +77,28 @@ export function DesktopTasksHeaderButton() {
 
 /**
  * Flat 2-level sidebar sections placed directly above pi-web's SessionTree:
- *   - Quick Chat (quiet muted section label + "+" button + flat 1-level rows)
- *   - Projects (quiet muted section label + "+" button + inline unstarted pinned projects)
+ *   - Chats (quiet section label + "+" button + flat 1-level rows with native [Archive] [⋯] actions)
+ *   - Projects (quiet section label + "+" button + inline unstarted pinned projects)
  *
- * Aligns strictly to pi-web's native 2-axis sidebar grid (11px label/chevron, 26px text)
- * while leaving SessionTree and lib/session-tree.ts completely untouched.
+ * Aligns strictly to pi-web's native sidebar grid while leaving SessionTree untouched.
  */
 export function DesktopSidebarSlot({
   listMode = "projects",
-  archivedSessionIds,
+  chatRows = [],
   projectCount = 0,
-  onRenameSession,
-  onArchiveSession,
-  onDeleteSession,
+  rowHandlers,
 }: {
   listMode?: SidebarListMode;
-  archivedSessionIds?: ReadonlySet<string>;
+  chatRows?: readonly DesktopChatRow[];
   projectCount?: number;
-  onRenameSession?: (session: SessionInfo, nextName: string) => Promise<void>;
-  onArchiveSession?: (sessionId: string) => void;
-  onDeleteSession?: (sessionId: string) => Promise<void>;
+  rowHandlers?: DesktopChatRowHandlers;
 }) {
   const workspace = useDesktopWorkspace();
+  const { t } = useI18n();
   const { locale, td } = useDesktopI18n();
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const [showAllChats, setShowAllChats] = useState(false);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
-  const generalChats = useMemo(() => {
-    if (!workspace) return [];
-    return workspace.sessions
-      .filter((s) => isTempChatCwd(s.cwd, workspace.tempChatCwds) && !archivedSessionIds?.has(s.id))
-      .sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
-  }, [archivedSessionIds, workspace]);
+  const [renameDrafts, setRenameDrafts] = useState<Record<string, string>>({});
 
   const unstartedPinnedProjects = useMemo(() => {
     if (!workspace) return [];
@@ -128,9 +133,9 @@ export function DesktopSidebarSlot({
   }
 
   const visibleChats = showAllChats
-    ? generalChats
-    : generalChats.slice(0, INITIAL_CHATS_VISIBLE);
-  const hiddenChatsCount = Math.max(0, generalChats.length - visibleChats.length);
+    ? chatRows
+    : chatRows.slice(0, INITIAL_CHATS_VISIBLE);
+  const hiddenChatsCount = Math.max(0, chatRows.length - visibleChats.length);
   const totalProjectCount = projectCount + unstartedPinnedProjects.length;
 
   return (
@@ -150,7 +155,7 @@ export function DesktopSidebarSlot({
         </button>
       )}
 
-      {/* 1. General / Quick Chat */}
+      {/* 1. Chats */}
       <div className="desktop-sb-section">
         <div className="desktop-sb-section-head">
           <button
@@ -160,8 +165,8 @@ export function DesktopSidebarSlot({
             onClick={() => setChatsCollapsed((v) => !v)}
           >
             <span className="desktop-sb-section-label">{td("rail.chats")}</span>
-            {generalChats.length > 0 && (
-              <span className="desktop-sb-dim-count">{generalChats.length}</span>
+            {chatRows.length > 0 && (
+              <span className="desktop-sb-dim-count">{chatRows.length}</span>
             )}
           </button>
           <button
@@ -184,37 +189,38 @@ export function DesktopSidebarSlot({
           </p>
         )}
 
-        {!chatsCollapsed && generalChats.length > 0 && (
+        {!chatsCollapsed && chatRows.length > 0 && (
           <div className="desktop-sb-chat-list-wrap">
             <ul className="desktop-sb-chat-list">
-              {visibleChats.map((session) => {
-                const title =
-                  session.name?.trim() || session.firstMessage.trim() || td("tasks.untitled");
-                const selected = !workspace.tasksOpen && session.id === workspace.selectedSessionId;
-                const waiting = workspace.activity.awaitingInputSessionIds.has(session.id);
-                const running =
-                  workspace.activity.runningSessionIds.has(session.id)
-                  || workspace.activity.subagentsActiveSessionIds.has(session.id);
-                const state = waiting ? "waiting" : running ? "running" : undefined;
-                const time = Number.isFinite(Date.parse(session.modified))
-                  ? formatShortRelativeTime(session.modified, locale)
+              {visibleChats.map((row) => {
+                const session = row.family.root;
+                const title = sessionRowTitle(session) || td("tasks.untitled");
+                const selected = !workspace.tasksOpen && row.status.selected;
+                const menuOpen = rowHandlers?.activeMenuRowKey === row.key;
+                const time = Number.isFinite(Date.parse(row.family.latestModified))
+                  ? formatShortRelativeTime(row.family.latestModified, locale)
                   : "";
-                const canMutate = !session.transient && !running;
-                if (renamingId === session.id) {
+
+                if (rowHandlers && rowHandlers.renamingRootId === session.id) {
+                  const draft = renameDrafts[session.id] ?? title;
                   const commit = () => {
-                    const value = renameDraft;
-                    setRenamingId(null);
-                    if (value !== title) void onRenameSession?.(session, value);
+                    rowHandlers.onRenameCommit(row.family, draft);
+                    setRenameDrafts((prev) => {
+                      const next = { ...prev };
+                      delete next[session.id];
+                      return next;
+                    });
                   };
                   return (
-                    <li key={session.id} className="desktop-sb-chat-item is-renaming">
+                    <li key={row.key} className="desktop-sb-chat-item is-renaming" data-row-key={row.key}>
                       <input
                         type="text"
                         className="desktop-sb-chat-rename"
-                        value={renameDraft}
-                        aria-label={td("chats.rename")}
+                        value={draft}
+                        aria-label={t("sidebar.rename")}
                         autoFocus
-                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => setRenameDrafts((prev) => ({ ...prev, [session.id]: e.target.value }))}
                         onBlur={commit}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
@@ -222,114 +228,107 @@ export function DesktopSidebarSlot({
                             commit();
                           } else if (e.key === "Escape") {
                             e.preventDefault();
-                            setRenamingId(null);
+                            rowHandlers.onRenameCancel();
                           }
                         }}
                       />
                     </li>
                   );
                 }
-                if (confirmDeleteId === session.id) {
+
+                if (rowHandlers && rowHandlers.confirmDeleteRootId === session.id) {
                   return (
-                    <li key={session.id} className="desktop-sb-chat-item is-confirming">
+                    <li key={row.key} className="desktop-sb-chat-item is-confirming" data-row-key={row.key}>
                       <span className="desktop-sb-chat-title" title={title}>
                         {title}
                       </span>
                       <button
                         type="button"
                         className="desktop-sb-chat-confirm-btn is-danger"
-                        onClick={() => {
-                          setConfirmDeleteId(null);
-                          void onDeleteSession?.(session.id);
-                        }}
+                        onClick={() => rowHandlers.onDeleteConfirm(row.family)}
                       >
-                        {td("chats.confirmDelete")}
+                        {t("sidebar.delete")}
                       </button>
                       <button
                         type="button"
                         className="desktop-sb-chat-confirm-btn"
-                        onClick={() => setConfirmDeleteId(null)}
+                        onClick={() => rowHandlers.onDeleteCancel()}
                       >
-                        {td("chats.cancel")}
+                        {t("sidebar.cancel")}
                       </button>
                     </li>
                   );
                 }
+
+                const canArchive = !row.status.transient && !row.status.running;
+                const canMenu = !row.status.transient;
+
                 return (
-                  <li key={session.id} className={`desktop-sb-chat-item${selected ? " is-selected" : ""}`}>
+                  <li
+                    key={row.key}
+                    data-row-key={row.key}
+                    className={`desktop-sb-chat-item${selected ? " is-selected" : ""}${menuOpen ? " is-menu-open" : ""}`}
+                    onContextMenu={rowHandlers ? (e) => rowHandlers.onRowContextMenu(row, e) : undefined}
+                  >
                     <button
                       type="button"
                       className="desktop-sb-chat-row"
                       aria-current={selected ? "page" : undefined}
                       onClick={() => workspace.openSession(session)}
                     >
-                      {state && <span className="desktop-tasks-dot" data-state={state} aria-hidden="true" />}
+                      {row.context === "pinned" && (
+                        <PinIcon size={10} className="desktop-sb-chat-pin" label={t("sidebar.pinned")} />
+                      )}
                       <span className="desktop-sb-chat-title" title={title}>
                         {title}
                       </span>
-                      {time && <span className="desktop-sb-chat-time">{time}</span>}
+                      <span className="desktop-sb-chat-meta">
+                        {row.status.awaiting ? (
+                          <span className="session-tree-awaiting" role="img" aria-label={t("sidebar.agentAwaitingInput")} />
+                        ) : row.status.running ? (
+                          <SpinnerIcon size={12} label={t("sidebar.agentRunning")} />
+                        ) : row.status.unread ? (
+                          <span className="session-tree-unread" role="img" aria-label={t("sidebar.newSessionActivity")} />
+                        ) : (
+                          time && <span className="desktop-sb-chat-time">{time}</span>
+                        )}
+                      </span>
                     </button>
-                    {canMutate && (onRenameSession || onArchiveSession || onDeleteSession) && (
+                    {rowHandlers && canMenu && (
                       <span className="desktop-sb-chat-actions">
-                        {onRenameSession && (
+                        {canArchive && (
                           <button
                             type="button"
                             className="desktop-sb-chat-action"
-                            title={td("chats.rename")}
-                            aria-label={td("chats.rename")}
+                            title={t("sidebar.archive")}
+                            aria-label={t("sidebar.archive")}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setConfirmDeleteId(null);
-                              setRenameDraft(session.name?.trim() || title);
-                              setRenamingId(session.id);
+                              rowHandlers.onArchiveFamily(row.family);
                             }}
                           >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <path d="M12 20h9" />
-                              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                            </svg>
+                            <ArchiveIcon size={13} />
                           </button>
                         )}
-                        {onArchiveSession && (
-                          <button
-                            type="button"
-                            className="desktop-sb-chat-action"
-                            title={td("chats.archive")}
-                            aria-label={td("chats.archive")}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onArchiveSession(session.id);
-                            }}
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <rect x="2" y="4" width="20" height="5" rx="1" />
-                              <path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" />
-                              <path d="M10 13h4" />
-                            </svg>
-                          </button>
-                        )}
-                        {onDeleteSession && (
-                          <button
-                            type="button"
-                            className="desktop-sb-chat-action is-danger"
-                            title={td("chats.delete")}
-                            aria-label={td("chats.delete")}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (e.shiftKey) void onDeleteSession(session.id);
-                              else {
-                                setRenamingId(null);
-                                setConfirmDeleteId(session.id);
-                              }
-                            }}
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <path d="M3 6h18" />
-                              <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                            </svg>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          className={`desktop-sb-chat-action${menuOpen ? " is-active" : ""}`}
+                          title={t("sidebar.sessionActions")}
+                          aria-label={t("sidebar.sessionActions")}
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            rowHandlers.onOpenRowMenu(
+                              row,
+                              { kind: "rect", rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }, align: "end" },
+                              e.currentTarget,
+                            );
+                          }}
+                        >
+                          <MoreIcon size={13} />
+                        </button>
                       </span>
                     )}
                   </li>
@@ -345,7 +344,7 @@ export function DesktopSidebarSlot({
                 {td("chats.showMore", { count: hiddenChatsCount })}
               </button>
             )}
-            {showAllChats && generalChats.length > INITIAL_CHATS_VISIBLE && (
+            {showAllChats && chatRows.length > INITIAL_CHATS_VISIBLE && (
               <button
                 type="button"
                 className="desktop-sb-more"
@@ -434,22 +433,7 @@ export function DesktopArchivedRow({
   return (
     <div className="desktop-sb-archived-wrap">
       <button type="button" className="desktop-sb-archived" onClick={onOpen}>
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="desktop-sb-archived-icon"
-          aria-hidden="true"
-        >
-          <rect x="2" y="4" width="20" height="5" rx="1" />
-          <path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" />
-          <path d="M10 13h4" />
-        </svg>
+        <ArchiveIcon size={13} className="desktop-sb-archived-icon" />
         <span className="desktop-sb-archived-label">{label}</span>
         <svg
           width="11"

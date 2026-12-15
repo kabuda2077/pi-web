@@ -1373,10 +1373,11 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     allSessions,
     currentProject,
     listMode,
-    archivedSessionIds: archiveIndex.ids,
-    onReloadSessions: loadSessions,
-    onSessionDeleted,
-    onArchiveSession: (id) => { void applyUiStateRequest({ action: "set", ids: [id], archived: true }); },
+    uiState,
+    runningIds: runningSessionIds,
+    awaitingIds: awaitingInputSessionIds,
+    unreadIds: unreadSessionIds,
+    selectedSessionId,
   });
   const model = useMemo(() => buildSessionTree({
     sessions: desktop.sidebarSessions,
@@ -2855,7 +2856,11 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
             {/* Kept mounted under the archive view, so going back finds it as
                 it was: inert while the archive slides in, then hidden. */}
             <div className="sidebar-sessions-view" data-list-mode={listMode} hidden={archiveMotion.mainHidden} inert={archiveMotion.mainInert}>
-              <DesktopSidebarSlot {...desktop.slotProps} projectCount={model.projects.length} />
+              <DesktopSidebarSlot
+                {...desktop.slotProps}
+                projectCount={model.projects.length}
+                rowHandlers={treeProps}
+              />
               <SessionTree
                 {...treeProps}
                 rows={desktopTreeRows}

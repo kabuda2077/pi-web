@@ -319,21 +319,34 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   cursor: pointer;
 }
 
+.desktop-sb-chat-pin {
+  flex: none;
+  color: var(--text-dim);
+}
+
+.desktop-sb-chat-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
 .desktop-sb-chat-actions {
   display: none;
   flex: none;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
   padding-right: 3px;
 }
 
 .desktop-sb-chat-item:hover .desktop-sb-chat-actions,
-.desktop-sb-chat-item:focus-within .desktop-sb-chat-actions {
+.desktop-sb-chat-item:focus-within .desktop-sb-chat-actions,
+.desktop-sb-chat-item.is-menu-open .desktop-sb-chat-actions {
   display: flex;
 }
 
-.desktop-sb-chat-item:hover .desktop-sb-chat-time,
-.desktop-sb-chat-item:focus-within .desktop-sb-chat-time {
+.desktop-sb-chat-item:hover .desktop-sb-chat-meta,
+.desktop-sb-chat-item:focus-within .desktop-sb-chat-meta,
+.desktop-sb-chat-item.is-menu-open .desktop-sb-chat-meta {
   display: none;
 }
 
@@ -350,13 +363,10 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   cursor: pointer;
 }
 
-.desktop-sb-chat-action:hover {
+.desktop-sb-chat-action:hover,
+.desktop-sb-chat-action.is-active {
   background: var(--bg-selected);
   color: var(--text);
-}
-
-.desktop-sb-chat-action.is-danger:hover {
-  color: var(--danger, #dc2626);
 }
 
 .desktop-sb-chat-rename {

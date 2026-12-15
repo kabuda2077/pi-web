@@ -9,36 +9,43 @@ import {
   displayDesktopProject,
   filterDesktopProjectChoices,
 } from "@/extensions/lib/sidebar-rows";
-import type { SidebarListMode, SidebarRow } from "@/lib/session-tree";
+import { listSessionFamilies, type SessionFamily } from "@/lib/session-family";
+import {
+  familyIds,
+  isFamilyArchived,
+  type SidebarListMode,
+  type SidebarRow,
+} from "@/lib/session-tree";
+import type { SessionUiState } from "@/lib/session-ui-state-shared";
 import type { SessionInfo } from "@/lib/types";
+import { workspaceKeyOf } from "@/lib/workspace-memory";
 
-export interface DesktopSidebarActions {
-  onRenameSession: (session: SessionInfo, nextName: string) => Promise<void>;
-  onArchiveSession: (sessionId: string) => void;
-  onDeleteSession: (sessionId: string) => Promise<void>;
-}
+export type DesktopChatRow = Extract<SidebarRow, { kind: "session" }>;
 
 /**
- * Consolidates all desktop sidebar adaptations (quick-chat filtering, recent-mode
- * labeling, project-picker aliasing, and quick-chat row actions) behind a single hook
- * so upstream `components/SessionSidebar.tsx` stays thin and easy to merge.
+ * Consolidates all desktop sidebar adaptations (quick-chat filtering, native
+ * SessionRow construction for the Chats section, recent-mode labeling, and
+ * project-picker aliasing) behind a single hook so upstream
+ * `components/SessionSidebar.tsx` stays thin and easy to merge.
  */
 export function useDesktopSidebar({
   allSessions,
   currentProject,
   listMode,
-  archivedSessionIds,
-  onReloadSessions,
-  onSessionDeleted,
-  onArchiveSession,
+  uiState,
+  runningIds,
+  awaitingIds,
+  unreadIds,
+  selectedSessionId,
 }: {
   allSessions: readonly SessionInfo[];
   currentProject: { key: string; root: string } | null;
   listMode: SidebarListMode;
-  archivedSessionIds: ReadonlySet<string>;
-  onReloadSessions: () => unknown;
-  onSessionDeleted?: (id: string) => void;
-  onArchiveSession: (sessionId: string) => void;
+  uiState: SessionUiState;
+  runningIds: ReadonlySet<string>;
+  awaitingIds: ReadonlySet<string>;
+  unreadIds: ReadonlySet<string>;
+  selectedSessionId: string | null;
 }) {
   const tempChatCwds = useDesktopTempChatCwds();
   const { td } = useDesktopI18n();
@@ -53,6 +60,56 @@ export function useDesktopSidebar({
     () => (currentProject && !isTempChatCwd(currentProject.root, tempChatCwds) ? currentProject : null),
     [currentProject, tempChatCwds],
   );
+
+  // Build full native SessionRow entries for the Chats section so rows reuse
+  // pi-web's native [Archive] [⋯] buttons, right-click menu, Undo toast, and
+  // inline rename / delete confirmation with zero duplicate menu code.
+  const chatRows = useMemo<DesktopChatRow[]>(() => {
+    if (tempChatCwds.length === 0) return [];
+    const chatSessions = allSessions.filter((s) => isTempChatCwd(s.cwd, tempChatCwds));
+    if (chatSessions.length === 0) return [];
+    const families = listSessionFamilies(chatSessions);
+    const live: { family: SessionFamily; pinned: boolean; row: DesktopChatRow }[] = [];
+    for (const family of families) {
+      const ids = familyIds(family);
+      const running = ids.some((id) => runningIds.has(id));
+      if (isFamilyArchived(family, uiState, runningIds)) continue;
+      const rootState = uiState.sessions?.[family.root.id];
+      const pinned = typeof rootState?.pinnedAt === "number" && Number.isFinite(rootState.pinnedAt);
+      const awaiting = ids.some((id) => awaitingIds.has(id));
+      const unread = ids.some((id) => unreadIds.has(id));
+      const selected = selectedSessionId !== null && ids.includes(selectedSessionId);
+      const root = family.root.projectRoot || family.root.cwd;
+      const key = workspaceKeyOf(family.root);
+      const row: DesktopChatRow = {
+        kind: "session",
+        key: `session:chat:${family.root.id}`,
+        family,
+        context: pinned ? "pinned" : "group",
+        project: {
+          key,
+          root,
+          name: chatsLabel,
+          customName: null,
+          pinned: false,
+          current: false,
+        },
+        status: {
+          running,
+          awaiting,
+          unread,
+          selected,
+          transient: Boolean(family.root.transient),
+        },
+      };
+      live.push({ family, pinned, row });
+    }
+    live.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return (Date.parse(b.family.latestModified) || 0) - (Date.parse(a.family.latestModified) || 0);
+    });
+    return live.map((entry) => entry.row);
+  }, [allSessions, awaitingIds, chatsLabel, runningIds, selectedSessionId, tempChatCwds, uiState, unreadIds]);
 
   const adaptRows = useCallback(
     (rows: readonly SidebarRow[]) => adaptDesktopTreeRows(rows, listMode, tempChatCwds, chatsLabel),
@@ -70,52 +127,12 @@ export function useDesktopSidebar({
     [chatsLabel, tempChatCwds],
   );
 
-  const onRenameSession = useCallback(
-    async (session: SessionInfo, nextName: string) => {
-      const trimmed = nextName.trim();
-      if (trimmed === (session.name ?? "")) return;
-      try {
-        await fetch(`/api/sessions/${encodeURIComponent(session.id)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: trimmed }),
-        });
-        void onReloadSessions();
-      } catch {
-        // Best-effort refresh handles recovery.
-      }
-    },
-    [onReloadSessions],
-  );
-
-  const onDeleteSession = useCallback(
-    async (sessionId: string) => {
-      try {
-        const res = await fetch("/api/sessions/delete", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: [sessionId] }),
-        });
-        if (res.ok) {
-          onSessionDeleted?.(sessionId);
-          void onReloadSessions();
-        }
-      } catch {
-        // Leave row intact if deletion failed.
-      }
-    },
-    [onReloadSessions, onSessionDeleted],
-  );
-
   const slotProps = useMemo(
     () => ({
       listMode,
-      archivedSessionIds,
-      onRenameSession,
-      onArchiveSession,
-      onDeleteSession,
+      chatRows,
     }),
-    [archivedSessionIds, listMode, onArchiveSession, onDeleteSession, onRenameSession],
+    [chatRows, listMode],
   );
 
   return {
