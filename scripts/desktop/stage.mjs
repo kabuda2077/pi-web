@@ -11,6 +11,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { stageRuntimePackages } from "./standalone-runtime.mjs";
 
@@ -63,13 +64,31 @@ function stageServer({ skipBuild }) {
 
   if (!skipBuild) {
     log("building pi-web standalone");
+    // Isolate os.homedir() to an empty temp directory during `next build`:
+    // upstream routes expand `~/...` via homedir(), which causes Next.js's
+    // standalone file tracer (@vercel/nft) on Windows to recursively scan the
+    // real user profile (~hundreds of thousands of unrelated files) across
+    // drives before discarding them.
+    const buildHome = fs.mkdtempSync(path.join(os.tmpdir(), "pi-desktop-build-home-"));
     const env = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith("__NEXT_PRIVATE_")),
+      Object.entries(process.env).filter(
+        ([name]) => !name.startsWith("__NEXT_PRIVATE_") && !/^(userprofile|home)$/i.test(name),
+      ),
     );
-    npm(["run", "build"], {
-      cwd: repoDir,
-      env: { ...env, NEXT_TELEMETRY_DISABLED: "1", PI_WEB_DESKTOP_BUILD: "1" },
-    });
+    try {
+      npm(["run", "build"], {
+        cwd: repoDir,
+        env: {
+          ...env,
+          USERPROFILE: buildHome,
+          HOME: buildHome,
+          NEXT_TELEMETRY_DISABLED: "1",
+          PI_WEB_DESKTOP_BUILD: "1",
+        },
+      });
+    } finally {
+      fs.rmSync(buildHome, { recursive: true, force: true });
+    }
   } else {
     log("reusing existing standalone build (--skip-build)");
   }
