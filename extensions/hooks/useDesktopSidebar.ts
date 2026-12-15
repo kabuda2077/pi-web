@@ -64,16 +64,23 @@ export function useDesktopSidebar({
   // Build full native SessionRow entries for the Chats section so rows reuse
   // pi-web's native [Archive] [⋯] buttons, right-click menu, Undo toast, and
   // inline rename / delete confirmation with zero duplicate menu code.
-  const chatRows = useMemo<DesktopChatRow[]>(() => {
-    if (tempChatCwds.length === 0) return [];
+  const { chatRows, archivedChatCount } = useMemo<{
+    chatRows: DesktopChatRow[];
+    archivedChatCount: number;
+  }>(() => {
+    if (tempChatCwds.length === 0) return { chatRows: [], archivedChatCount: 0 };
     const chatSessions = allSessions.filter((s) => isTempChatCwd(s.cwd, tempChatCwds));
-    if (chatSessions.length === 0) return [];
+    if (chatSessions.length === 0) return { chatRows: [], archivedChatCount: 0 };
     const families = listSessionFamilies(chatSessions);
     const live: { family: SessionFamily; pinned: boolean; row: DesktopChatRow }[] = [];
+    let archived = 0;
     for (const family of families) {
       const ids = familyIds(family);
       const running = ids.some((id) => runningIds.has(id));
-      if (isFamilyArchived(family, uiState, runningIds)) continue;
+      if (isFamilyArchived(family, uiState, runningIds)) {
+        archived += 1;
+        continue;
+      }
       const rootState = uiState.sessions?.[family.root.id];
       const pinned = typeof rootState?.pinnedAt === "number" && Number.isFinite(rootState.pinnedAt);
       const awaiting = ids.some((id) => awaitingIds.has(id));
@@ -108,8 +115,18 @@ export function useDesktopSidebar({
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       return (Date.parse(b.family.latestModified) || 0) - (Date.parse(a.family.latestModified) || 0);
     });
-    return live.map((entry) => entry.row);
+    return { chatRows: live.map((entry) => entry.row), archivedChatCount: archived };
   }, [allSessions, awaitingIds, chatsLabel, runningIds, selectedSessionId, tempChatCwds, uiState, unreadIds]);
+
+  const visibleRows = useCallback(
+    (rows: readonly SidebarRow[]) =>
+      listMode === "recent" || chatRows.length === 0 ? rows : [...chatRows, ...rows],
+    [chatRows, listMode],
+  );
+
+  // In "recent" mode, sidebarSessions already includes chat sessions, so
+  // model.archivedCount already counts them; only add them in "projects" mode.
+  const extraArchivedCount = listMode === "recent" ? 0 : archivedChatCount;
 
   const adaptRows = useCallback(
     (rows: readonly SidebarRow[]) => adaptDesktopTreeRows(rows, listMode, tempChatCwds, chatsLabel),
@@ -135,12 +152,23 @@ export function useDesktopSidebar({
     [chatRows, listMode],
   );
 
-  return {
+  return useMemo(() => ({
     sidebarSessions,
     treeCurrentProject,
     adaptRows,
+    visibleRows,
+    extraArchivedCount,
     filterProjects,
     displayProject,
     slotProps,
-  };
+  }), [
+    adaptRows,
+    displayProject,
+    extraArchivedCount,
+    filterProjects,
+    sidebarSessions,
+    slotProps,
+    treeCurrentProject,
+    visibleRows,
+  ]);
 }

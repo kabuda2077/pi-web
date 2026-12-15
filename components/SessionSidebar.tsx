@@ -2253,7 +2253,10 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
 
   // A row whose menu is open can leave the tree (archived or deleted in
   // another window): its menu goes with it.
-  const visibleRows = archiveView ? archiveRows : model.rows;
+  const visibleRows = useMemo(
+    () => (archiveView ? archiveRows : desktop.visibleRows(model.rows)),
+    [archiveView, archiveRows, desktop, model.rows],
+  );
   useEffect(() => {
     if (menu?.kind === "row" && !visibleRows.some((row) => row.key === menu.row.key)) setMenu(null);
     if (menu?.kind === "archive-group" && !visibleRows.some((row) => row.key === `archive:${menu.project.key}`)) setMenu(null);
@@ -2594,7 +2597,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     ? ["below", t("sidebar.new")]
     : ["tabs", t("sidebar.tabSessions"), t("sidebar.tabFiles"), t("sidebar.new"), explorerCwd && changesCount > 0 ? changesCount : "", sidebarTab]
   ).join("\n"));
-  const archivedCount = model.archivedCount;
+  const archivedCount = model.archivedCount + desktop.extraArchivedCount;
 
   // The files' keys: below the sessions in the files section's header row,
   // in the files tab in the row under the picker. Always the same ones in
