@@ -14,6 +14,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "icon": [
       "icons/icon.ico",
@@ -23,6 +24,17 @@
       "nsis": {
         "installMode": "currentUser",
         "compression": "lzma"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE3OUNGNDBDNDVGRjlCRTgKUldUb20vOUZEUFNjRng1a3JhT3Ewd2hQYUdkQ3dSZitDdUlJT3pSSHZVNzVDYkRtand5eWFIV0IK",
+      "endpoints": [
+        "https://github.com/kabuda2077/pi-web/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

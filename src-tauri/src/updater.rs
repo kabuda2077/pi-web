@@ -34,7 +34,7 @@ pub async fn check_for_update(app: AppHandle) -> UpdateCheckResult {
     match updater.check().await {
         Ok(Some(update)) => UpdateCheckResult {
             available: true,
-            version: Some(update.version.clone()),
+            version: Some(update.version.trim_start_matches('v').to_string()),
             body: update.body.clone(),
         },
         _ => UpdateCheckResult {
