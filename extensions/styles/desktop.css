@@ -1101,7 +1101,9 @@ html[data-desktop-tasks-open] .session-tree-session.is-selected::before {
   .settings-general .settings-builtin-tools,
   .settings-general .settings-language-options,
   .settings-general .settings-shell-option,
-  .settings-general .settings-theme-options {
+  .settings-general .settings-theme-options,
+  .settings-general .desktop-upd-heading-row,
+  .settings-general .desktop-upd-stack {
     max-width: unset;
   }
 }

@@ -44,16 +44,64 @@ function npm(args, options) {
   return run(process.execPath, [cli, ...args], options);
 }
 
-function removeBuildMetadata(dir) {
+function removeEmptyDirs(dir) {
+  let removed = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const child = path.join(dir, entry.name);
+    removed += removeEmptyDirs(child);
+    if (fs.readdirSync(child).length === 0) {
+      fs.rmdirSync(child);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+function removeBuildMetadata(serverDir) {
   let count = 0;
   let bytes = 0;
-  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !(entry.name.endsWith(".map") || entry.name.endsWith(".nft.json"))) continue;
+  for (const entry of fs.readdirSync(serverDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!(entry.name.endsWith(".map") || entry.name.endsWith(".nft.json") || entry.name.endsWith(".pdb"))) continue;
     const file = path.join(entry.parentPath, entry.name);
     bytes += fs.statSync(file).size;
     fs.rmSync(file);
     count += 1;
   }
+
+  // Prune non-runtime compile-time declarations, docs, and Next's unused sharp
+  // image optimizer (next.config.ts already sets images.unoptimized: true)
+  // outside @earendil-works/* to shrink installer size and Windows file I/O.
+  const serverModules = path.join(serverDir, "node_modules");
+  if (fs.existsSync(serverModules)) {
+    for (const relDir of ["openai/src", "@anthropic-ai/sdk/src", "sharp", "@img"]) {
+      const fullDir = path.join(serverModules, ...relDir.split("/"));
+      if (!fs.existsSync(fullDir)) continue;
+      for (const entry of fs.readdirSync(fullDir, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const file = path.join(entry.parentPath, entry.name);
+        bytes += fs.statSync(file).size;
+        count += 1;
+      }
+      fs.rmSync(fullDir, { recursive: true, force: true });
+    }
+
+    for (const entry of fs.readdirSync(serverModules, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const file = path.join(entry.parentPath, entry.name);
+      const rel = path.relative(serverModules, file).replace(/\\/g, "/");
+      if (rel.startsWith("@earendil-works/")) continue;
+      const isDecl = /\.(d\.[cm]?ts|tsbuildinfo)$/i.test(entry.name);
+      const isDoc = /^(readme|changelog|history|contributing)(\.[^.]+)?$/i.test(entry.name);
+      if (!isDecl && !isDoc) continue;
+      bytes += fs.statSync(file).size;
+      fs.rmSync(file);
+      count += 1;
+    }
+    removeEmptyDirs(serverModules);
+  }
+
   return { count, bytes };
 }
 
@@ -155,6 +203,9 @@ async function stageNode() {
   fs.cpSync(path.join(unpacked, "node_modules", "npm"), path.join(nodeDir, "node_modules", "npm"), {
     recursive: true,
   });
+  for (const docDir of ["docs", "man"]) {
+    fs.rmSync(path.join(nodeDir, "node_modules", "npm", docDir), { recursive: true, force: true });
+  }
   fs.rmSync(unpacked, { recursive: true, force: true });
   return nodeDir;
 }
