@@ -6,6 +6,7 @@ import { ArchiveIcon, MoreIcon, PinIcon, SpinnerIcon } from "@/components/Sideba
 import type { DesktopChatRow } from "@/extensions/hooks/useDesktopSidebar";
 import { useDesktopI18n } from "@/extensions/i18n/messages";
 import { useDesktopWorkspace } from "@/extensions/lib/app-bridge";
+import { updatePercent } from "@/extensions/lib/update-snooze";
 import { activeTaskCount } from "@/extensions/lib/task-groups";
 import { useI18n } from "@/hooks/useI18n";
 import { formatShortRelativeTime } from "@/lib/i18n/format";
@@ -107,25 +108,9 @@ export function DesktopSidebarSlot({
   if (!workspace) return null;
 
   // In chronological ("recent") mode, pi-web renders one unified timeline across
-  // all chats and projects, so only surface the update banner if available.
+  // all chats and projects, so omit the Chats/Projects top sections.
   if (listMode === "recent") {
-    if (!workspace.updateVersion) return null;
-    return (
-      <div className="desktop-sidebar-sections">
-        <button
-          type="button"
-          className="desktop-sidebar-update-pill"
-          disabled={workspace.updating}
-          onClick={workspace.installUpdate}
-        >
-          <span>
-            {workspace.updating
-              ? td("rail.updating")
-              : td("rail.updateAvailable", { version: workspace.updateVersion })}
-          </span>
-        </button>
-      </div>
-    );
+    return null;
   }
 
   const visibleChats = showAllChats
@@ -135,21 +120,6 @@ export function DesktopSidebarSlot({
 
   return (
     <div className="desktop-sidebar-sections">
-      {workspace.updateVersion && (
-        <button
-          type="button"
-          className="desktop-sidebar-update-pill"
-          disabled={workspace.updating}
-          onClick={workspace.installUpdate}
-        >
-          <span>
-            {workspace.updating
-              ? td("rail.updating")
-              : td("rail.updateAvailable", { version: workspace.updateVersion })}
-          </span>
-        </button>
-      )}
-
       {/* 1. Chats */}
       <div className="desktop-sb-section">
         <div className="desktop-sb-section-head">
@@ -404,8 +374,8 @@ export function DesktopSidebarSlot({
 }
 
 /**
- * Top-level Archived entry docked at the bottom of the sessions panel,
- * outside the Projects tree so collapsing Projects never hides Archived.
+ * Bottom sidebar dock hosting the dismissible desktop update strip (when an
+ * update is available or active) and the top-level Archived entry.
  */
 export function DesktopArchivedRow({
   count,
@@ -416,27 +386,199 @@ export function DesktopArchivedRow({
   label: string;
   onOpen: () => void;
 }) {
-  if (count <= 0) return null;
+  const workspace = useDesktopWorkspace();
+  const { td } = useDesktopI18n();
+  const update = workspace?.update;
+
+  let updateNode = null;
+  if (workspace && update) {
+    if (update.snoozeToast && update.version) {
+      updateNode = (
+        <div className="desktop-sb-update-row is-snoozed-toast" role="status">
+          <div className="desktop-sb-update-main">
+            <span className="desktop-sb-update-text">
+              {td("rail.snoozeToast", { version: update.version })}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="desktop-sb-update-undo"
+            onClick={workspace.undoSnoozeUpdate}
+          >
+            {td("rail.undo")}
+          </button>
+        </div>
+      );
+    } else if (update.phase === "available" && update.version && !update.snoozed) {
+      updateNode = (
+        <div className="desktop-sb-update-row">
+          <button
+            type="button"
+            className="desktop-sb-update-main"
+            onClick={workspace.installUpdate}
+          >
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="desktop-sb-update-icon"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="m16 12-4-4-4 4" />
+              <path d="M12 16V8" />
+            </svg>
+            <span className="desktop-sb-update-text">
+              {td("rail.updateAvailable", { version: update.version })}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="desktop-sb-update-close"
+            title={td("rail.snoozeHint")}
+            aria-label={td("rail.snoozeHint")}
+            onClick={workspace.snoozeUpdate}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      );
+    } else if (update.phase === "downloading") {
+      const pct = updatePercent(update.downloaded, update.total);
+      updateNode = (
+        <div className="desktop-sb-update-row" role="status">
+          <button type="button" className="desktop-sb-update-main" disabled>
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="desktop-sb-update-icon"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M5 21h14" />
+            </svg>
+            <span className="desktop-sb-update-text">
+              {update.version
+                ? td("rail.downloading", { version: update.version })
+                : td("rail.updating")}
+            </span>
+            {pct !== null && <span className="desktop-sb-update-pct">{pct}%</span>}
+          </button>
+          <div className="desktop-sb-update-bar">
+            <div
+              className={`desktop-sb-update-bar-fill${pct === null ? " is-indeterminate" : ""}`}
+              style={pct !== null ? { width: `${pct}%` } : undefined}
+            />
+          </div>
+        </div>
+      );
+    } else if (update.phase === "installing") {
+      updateNode = (
+        <div className="desktop-sb-update-row" role="status">
+          <button type="button" className="desktop-sb-update-main" disabled>
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="desktop-sb-update-icon"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+            <span className="desktop-sb-update-text">{td("rail.installing")}</span>
+          </button>
+          <div className="desktop-sb-update-bar">
+            <div className="desktop-sb-update-bar-fill is-indeterminate" />
+          </div>
+        </div>
+      );
+    } else if (update.phase === "error" && update.version && !update.snoozed) {
+      updateNode = (
+        <div className="desktop-sb-update-row is-error" role="alert">
+          <button
+            type="button"
+            className="desktop-sb-update-main"
+            title={update.error ?? undefined}
+            onClick={workspace.installUpdate}
+          >
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="desktop-sb-update-icon"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v4" />
+              <path d="M12 16h.01" />
+            </svg>
+            <span className="desktop-sb-update-text">{td("rail.updateFailed")}</span>
+          </button>
+          <button
+            type="button"
+            className="desktop-sb-update-close"
+            title={td("rail.dismiss")}
+            aria-label={td("rail.dismiss")}
+            onClick={workspace.snoozeUpdate}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      );
+    }
+  }
+
+  if (count <= 0 && !updateNode) return null;
   return (
     <div className="desktop-sb-archived-wrap">
-      <button type="button" className="desktop-sb-archived" onClick={onOpen}>
-        <ArchiveIcon size={13} className="desktop-sb-archived-icon" />
-        <span className="desktop-sb-archived-label">{label}</span>
-        <svg
-          width="11"
-          height="11"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="desktop-sb-archived-chevron"
-          aria-hidden="true"
-        >
-          <path d="M6 4l4 4-4 4" />
-        </svg>
-      </button>
+      {updateNode}
+      {count > 0 && (
+        <button type="button" className="desktop-sb-archived" onClick={onOpen}>
+          <ArchiveIcon size={13} className="desktop-sb-archived-icon" />
+          <span className="desktop-sb-archived-label">{label}</span>
+          <svg
+            width="11"
+            height="11"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="desktop-sb-archived-chevron"
+            aria-hidden="true"
+          >
+            <path d="M6 4l4 4-4 4" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

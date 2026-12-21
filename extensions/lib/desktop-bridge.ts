@@ -11,12 +11,21 @@ export interface DesktopWindowState {
 
 export interface DesktopUpdateInfo {
   available: boolean;
+  currentVersion?: string;
   version: string | null;
   body: string | null;
 }
 
+export interface DesktopUpdateProgress {
+  phase: "downloading" | "installing";
+  version: string;
+  downloaded: number;
+  total: number | null;
+}
+
 export interface PiDesktopHost {
   readonly version: number;
+  readonly appVersion?: string;
   revealFile(filePath: string): Promise<boolean>;
   openExternal(url: string): Promise<void>;
   focusWindow(): Promise<void>;
@@ -26,6 +35,7 @@ export interface PiDesktopHost {
   onWindowState(callback: (state: DesktopWindowState) => void): () => void;
   checkForUpdate(): Promise<DesktopUpdateInfo>;
   installUpdate(): Promise<void>;
+  onUpdateProgress?(callback: (progress: DesktopUpdateProgress) => void): () => void;
 }
 
 declare global {

@@ -43,6 +43,7 @@ const INIT_SCRIPT: &str = r#"
 
   window.__PI_DESKTOP__ = Object.freeze({
     version: 2,
+    appVersion: "__PI_DESKTOP_APP_VERSION__",
     revealFile: (filePath) => invoke("reveal_file", { filePath: String(filePath ?? "") }),
     openExternal: (url) => invoke("open_external_url", { url: String(url ?? "") }),
     focusWindow: () => invoke("focus_main_window"),
@@ -61,6 +62,13 @@ const INIT_SCRIPT: &str = r#"
     reportTheme: (bg, dark) => invoke("report_theme", { bg: String(bg ?? ""), dark: Boolean(dark) }),
     checkForUpdate: () => invoke("check_for_update"),
     installUpdate: () => invoke("install_update"),
+    onUpdateProgress: (callback) => {
+      const listener = (event) => {
+        if (event && event.detail) callback(event.detail);
+      };
+      window.addEventListener("pi-desktop:update-progress", listener);
+      return () => window.removeEventListener("pi-desktop:update-progress", listener);
+    },
     sendNotification: (title, body) => invoke("send_notification", { title: String(title ?? ""), body: String(body ?? "") }),
   });
 
@@ -169,6 +177,7 @@ impl WindowController {
         let webview_dir = self.backend.paths().data_dir.join("webview");
         let _ = std::fs::create_dir_all(&webview_dir);
 
+        let init_script = INIT_SCRIPT.replace("__PI_DESKTOP_APP_VERSION__", env!("CARGO_PKG_VERSION"));
         let builder = WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, initial_url)
             .title("Pi Desktop")
             .data_directory(webview_dir)
@@ -178,7 +187,7 @@ impl WindowController {
             .decorations(false)
             .resizable(true)
             .additional_browser_args("--ignore-connections-limit=127.0.0.1")
-            .initialization_script(INIT_SCRIPT)
+            .initialization_script(&init_script)
             .on_navigation(move |url| {
                 let raw = url.as_str();
                 if is_loading_url(url) {

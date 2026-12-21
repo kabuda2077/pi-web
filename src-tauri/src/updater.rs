@@ -1,47 +1,115 @@
 //! Desktop auto-updater commands backed by `tauri-plugin-updater`.
 //!
-//! Returns `{ available: false }` cleanly when running locally without a signed
-//! updater endpoint/pubkey configured (e.g. unsigned dev builds or offline).
+//! - Reuses pi-web's global `httpProxy` (`~/.pi/agent/settings.json`) when set.
+//! - Emits throttled download/install progress events to the main window.
+//! - Returns `{ available: false }` cleanly when updater plugin config is absent.
 
+use crate::window::MAIN_WINDOW_LABEL;
 use crate::AppServices;
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_updater::UpdaterExt;
 
+const PROGRESS_EMIT_STEP_BYTES: u64 = 128 * 1024;
+
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UpdateCheckResult {
     pub available: bool,
+    pub current_version: String,
     pub version: Option<String>,
     pub body: Option<String>,
 }
 
-#[tauri::command]
-pub async fn check_for_update(app: AppHandle) -> UpdateCheckResult {
-    if !app.config().plugins.0.contains_key("updater") {
-        return UpdateCheckResult {
-            available: false,
-            version: None,
-            body: None,
-        };
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgressPayload {
+    pub phase: &'static str,
+    pub version: String,
+    pub downloaded: u64,
+    pub total: Option<u64>,
+}
+
+fn pi_agent_settings_path() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("PI_CODING_AGENT_DIR") {
+        if !dir.is_empty() {
+            return Some(PathBuf::from(dir).join("settings.json"));
+        }
     }
-    let Ok(updater) = app.updater() else {
-        return UpdateCheckResult {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .filter(|v| !v.is_empty())?;
+    Some(PathBuf::from(home).join(".pi").join("agent").join("settings.json"))
+}
+
+fn parse_http_proxy_from_settings(raw: &str) -> Option<Url> {
+    let stripped = raw.strip_prefix('\u{feff}').unwrap_or(raw).trim();
+    if stripped.is_empty() {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_str(stripped).ok()?;
+    let proxy_str = value.get("httpProxy")?.as_str()?.trim();
+    if proxy_str.is_empty() {
+        return None;
+    }
+    let url = Url::parse(proxy_str).ok()?;
+    match url.scheme() {
+        "http" | "https" => Some(url),
+        _ => None,
+    }
+}
+
+fn resolve_http_proxy() -> Option<Url> {
+    let path = pi_agent_settings_path()?;
+    let raw = std::fs::read_to_string(path).ok()?;
+    parse_http_proxy_from_settings(&raw)
+}
+
+fn emit_update_progress(app: &AppHandle, payload: &UpdateProgressPayload) {
+    let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let _ = win.emit("pi-desktop:update-progress", payload);
+    if let Ok(json) = serde_json::to_string(payload) {
+        let _ = win.eval(format!(
+            "window.dispatchEvent(new CustomEvent('pi-desktop:update-progress', {{ detail: {json} }}))"
+        ));
+    }
+}
+
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> Result<UpdateCheckResult, String> {
+    let current_version = app.package_info().version.to_string();
+    if !app.config().plugins.0.contains_key("updater") {
+        return Ok(UpdateCheckResult {
             available: false,
+            current_version,
             version: None,
             body: None,
-        };
-    };
+        });
+    }
+    let mut builder = app.updater_builder();
+    if let Some(proxy) = resolve_http_proxy() {
+        builder = builder.proxy(proxy);
+    }
+    let updater = builder.build().map_err(|e| e.to_string())?;
     match updater.check().await {
-        Ok(Some(update)) => UpdateCheckResult {
+        Ok(Some(update)) => Ok(UpdateCheckResult {
             available: true,
+            current_version,
             version: Some(update.version.trim_start_matches('v').to_string()),
             body: update.body.clone(),
-        },
-        _ => UpdateCheckResult {
+        }),
+        Ok(None) => Ok(UpdateCheckResult {
             available: false,
+            current_version,
             version: None,
             body: None,
-        },
+        }),
+        Err(err) => Err(err.to_string()),
     }
 }
 
@@ -51,7 +119,7 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         return Err("Updater is not configured in this build".into());
     }
     let app_for_exit = app.clone();
-    let updater = app
+    let mut builder = app
         .updater_builder()
         .on_before_exit(move || {
             if let Some(services) = app_for_exit.try_state::<AppServices>() {
@@ -59,20 +127,106 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
                 services.backend.stop();
             }
             app_for_exit.cleanup_before_exit();
-        })
-        .build()
-        .map_err(|e| e.to_string())?;
+        });
+    if let Some(proxy) = resolve_http_proxy() {
+        builder = builder.proxy(proxy);
+    }
+    let updater = builder.build().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
         return Err("No update available".into());
     };
+    let version = update.version.trim_start_matches('v').to_string();
+    let downloaded = Arc::new(AtomicU64::new(0));
+    let last_emitted = Arc::new(AtomicU64::new(0));
+    let known_total = Arc::new(AtomicU64::new(0));
+
+    emit_update_progress(
+        &app,
+        &UpdateProgressPayload {
+            phase: "downloading",
+            version: version.clone(),
+            downloaded: 0,
+            total: None,
+        },
+    );
+
+    let app_chunk = app.clone();
+    let version_chunk = version.clone();
+    let downloaded_chunk = Arc::clone(&downloaded);
+    let last_emitted_chunk = Arc::clone(&last_emitted);
+    let total_chunk = Arc::clone(&known_total);
+
+    let app_finish = app.clone();
+    let version_finish = version.clone();
+    let downloaded_finish = Arc::clone(&downloaded);
+    let total_finish = Arc::clone(&known_total);
+
     update
-        .download_and_install(|_, _| {}, || {})
+        .download_and_install(
+            move |chunk_len, content_length| {
+                let next = downloaded_chunk.fetch_add(chunk_len as u64, Ordering::Relaxed)
+                    + chunk_len as u64;
+                if let Some(total) = content_length {
+                    total_chunk.store(total, Ordering::Relaxed);
+                }
+                let prev = last_emitted_chunk.load(Ordering::Relaxed);
+                let total_val = total_chunk.load(Ordering::Relaxed);
+                let total_opt = if total_val > 0 { Some(total_val) } else { content_length };
+                let at_end = total_opt.is_some_and(|t| next >= t);
+                if prev == 0 || at_end || next.saturating_sub(prev) >= PROGRESS_EMIT_STEP_BYTES {
+                    last_emitted_chunk.store(next, Ordering::Relaxed);
+                    emit_update_progress(
+                        &app_chunk,
+                        &UpdateProgressPayload {
+                            phase: "downloading",
+                            version: version_chunk.clone(),
+                            downloaded: next,
+                            total: total_opt,
+                        },
+                    );
+                }
+            },
+            move || {
+                let done = downloaded_finish.load(Ordering::Relaxed);
+                let total_val = total_finish.load(Ordering::Relaxed);
+                emit_update_progress(
+                    &app_finish,
+                    &UpdateProgressPayload {
+                        phase: "installing",
+                        version: version_finish.clone(),
+                        downloaded: done,
+                        total: if total_val > 0 { Some(total_val) } else { Some(done) },
+                    },
+                );
+            },
+        )
         .await
         .map_err(|e| e.to_string())?;
+
     // Non-Windows fallback (on Windows, download_and_install runs on_before_exit and exits).
     if let Some(services) = app.try_state::<AppServices>() {
         services.backend.mark_quitting();
         services.backend.stop();
     }
     app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_http_proxy_from_settings;
+
+    #[test]
+    fn parses_http_proxy_with_optional_bom_and_rejects_invalid_schemes() {
+        assert_eq!(
+            parse_http_proxy_from_settings("\u{feff}{\"httpProxy\":\"http://127.0.0.1:7890\"}")
+                .map(|u| u.to_string()),
+            Some("http://127.0.0.1:7890/".to_string())
+        );
+        assert_eq!(
+            parse_http_proxy_from_settings("{\"httpProxy\":\"socks5://127.0.0.1:1080\"}"),
+            None
+        );
+        assert_eq!(parse_http_proxy_from_settings("{}"), None);
+        assert_eq!(parse_http_proxy_from_settings("not json"), None);
+    }
 }

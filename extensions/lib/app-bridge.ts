@@ -18,6 +18,26 @@ export interface DesktopSidebarSnapshot {
   uiState: SessionUiState;
 }
 
+export type DesktopUpdatePhase =
+  | "idle"
+  | "checking"
+  | "uptodate"
+  | "available"
+  | "downloading"
+  | "installing"
+  | "error";
+
+export interface DesktopUpdateState {
+  appVersion: string | null;
+  phase: DesktopUpdatePhase;
+  version: string | null;
+  downloaded: number;
+  total: number | null;
+  error: string | null;
+  snoozed: boolean;
+  snoozeToast: boolean;
+}
+
 export interface DesktopWorkspaceState {
   sessions: readonly SessionInfo[];
   selectedSessionId: string | null;
@@ -28,14 +48,16 @@ export interface DesktopWorkspaceState {
   startingChat: boolean;
   chatError: string | null;
   projectsCollapsed: boolean;
-  updateVersion: string | null;
-  updating: boolean;
+  update: DesktopUpdateState;
   setTasksOpen: (open: boolean) => void;
   setProjectsCollapsed: (collapsed: boolean) => void;
   startQuickChat: () => void;
   onTempChatRootChanged: (nextRoot: string) => void;
   openSession: (session: SessionInfo) => void;
+  checkForUpdate: () => void;
   installUpdate: () => void;
+  snoozeUpdate: () => void;
+  undoSnoozeUpdate: () => void;
 }
 
 type BridgeRegistrar = (bridge: DesktopAppBridge | null) => void;

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { DirectoryPicker } from "@/components/DirectoryPicker";
 import { ConfigButton } from "@/components/SettingsUi";
 import { useDesktopI18n } from "@/extensions/i18n/messages";
+import { DesktopUpdateSettings } from "@/extensions/inline/DesktopUpdateSettings";
 import { useDesktopWorkspace } from "@/extensions/lib/app-bridge";
 import { useI18n } from "@/hooks/useI18n";
 
@@ -61,43 +62,46 @@ export function TempChatSettings() {
   };
 
   return (
-    <section className="settings-general-section" aria-labelledby="settings-desktop-temp-chat-folder">
-      <h3 className="settings-general-heading" id="settings-desktop-temp-chat-folder">
-        {td("settings.tempChatFolder")}
-      </h3>
-      <div className="settings-chat-options">
-        <div className="settings-chat-option settings-chat-switch-option">
-          <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-            {root ?? (error ? null : t("i18n.loading"))}
-          </span>
-          <ConfigButton
-            ref={opener}
-            size="small"
-            disabled={root === null && !error}
-            aria-haspopup="dialog"
-            onClick={() => setOpen(true)}
-          >
-            {td("settings.chooseChatFolder")}
-          </ConfigButton>
+    <>
+      <section className="settings-general-section" aria-labelledby="settings-desktop-temp-chat-folder">
+        <h3 className="settings-general-heading" id="settings-desktop-temp-chat-folder">
+          {td("settings.tempChatFolder")}
+        </h3>
+        <div className="settings-chat-options">
+          <div className="settings-chat-option settings-chat-switch-option">
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+              {root ?? (error ? null : t("i18n.loading"))}
+            </span>
+            <ConfigButton
+              ref={opener}
+              size="small"
+              disabled={root === null && !error}
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
+              {td("settings.chooseChatFolder")}
+            </ConfigButton>
+          </div>
         </div>
-      </div>
-      <p className="settings-general-description">{td("settings.tempChatFolderNote")}</p>
-      {error && !open && (
-        <p role="alert" className="settings-general-error">
-          {error}
-        </p>
-      )}
-      {open && (
-        <div onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
-          <DirectoryPicker
-            initialPath={root ?? undefined}
-            busy={saving}
-            error={error}
-            onCancel={close}
-            onSelect={(p) => void save(p)}
-          />
-        </div>
-      )}
-    </section>
+        <p className="settings-general-description">{td("settings.tempChatFolderNote")}</p>
+        {error && !open && (
+          <p role="alert" className="settings-general-error">
+            {error}
+          </p>
+        )}
+        {open && (
+          <div onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
+            <DirectoryPicker
+              initialPath={root ?? undefined}
+              busy={saving}
+              error={error}
+              onCancel={close}
+              onSelect={(p) => void save(p)}
+            />
+          </div>
+        )}
+      </section>
+      <DesktopUpdateSettings />
+    </>
   );
 }
