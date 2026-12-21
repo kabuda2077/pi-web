@@ -37,6 +37,15 @@ jobs:
       - name: Extension unit tests
         run: node --experimental-strip-types --test "extensions/tests/*.test.mjs"
 
+      - name: Ensure upstream baseline tag
+        shell: bash
+        run: |
+          REPO=$(node -p "require('./scripts/desktop/upstream-meta.json').upstreamRepo")
+          TAG=$(node -p "require('./scripts/desktop/upstream-meta.json').upstreamTag")
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            git fetch --no-tags "https://github.com/$REPO.git" "refs/tags/$TAG:refs/tags/$TAG"
+          fi
+
       - name: Upstream drift guardrail
         run: node scripts/desktop/upstream-drift.mjs
 

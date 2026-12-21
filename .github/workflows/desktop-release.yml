@@ -31,6 +31,15 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Ensure upstream baseline tag
+        shell: bash
+        run: |
+          REPO=$(node -p "require('./scripts/desktop/upstream-meta.json').upstreamRepo")
+          TAG=$(node -p "require('./scripts/desktop/upstream-meta.json').upstreamTag")
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            git fetch --no-tags "https://github.com/$REPO.git" "refs/tags/$TAG:refs/tags/$TAG"
+          fi
+
       - name: Run pre-build checks
         run: |
           npx tsc --noEmit
