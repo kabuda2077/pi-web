@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { DirectoryPicker } from "@/components/DirectoryPicker";
 import { ConfigButton } from "@/components/SettingsUi";
 import { useDesktopI18n } from "@/extensions/i18n/messages";
+import { useDesktopWorkspace } from "@/extensions/lib/app-bridge";
 import { useI18n } from "@/hooks/useI18n";
 
 async function requestRoot(options?: RequestInit): Promise<string> {
@@ -18,6 +19,7 @@ async function requestRoot(options?: RequestInit): Promise<string> {
 export function TempChatSettings() {
   const { t } = useI18n();
   const { td } = useDesktopI18n();
+  const workspace = useDesktopWorkspace();
   const [root, setRoot] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -49,6 +51,7 @@ export function TempChatSettings() {
         body: JSON.stringify({ root: nextPath }),
       });
       setRoot(updated);
+      workspace?.onTempChatRootChanged(updated);
       close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -86,7 +89,13 @@ export function TempChatSettings() {
       )}
       {open && (
         <div onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
-          <DirectoryPicker busy={saving} error={error} onCancel={close} onSelect={(p) => void save(p)} />
+          <DirectoryPicker
+            initialPath={root ?? undefined}
+            busy={saving}
+            error={error}
+            onCancel={close}
+            onSelect={(p) => void save(p)}
+          />
         </div>
       )}
     </section>

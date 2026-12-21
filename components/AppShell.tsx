@@ -2479,12 +2479,7 @@ export function AppShell() {
     activeCwd,
     selectSession: (session) => handleSelectSession(session),
     newSessionInCwd: (cwd) => handleNewSession(crypto.randomUUID(), cwd),
-    openSettings: () => {
-      setSettingsOpenAtHome(true);
-      setSettingsSection(getLastSettingsSection(projectTrustCwd));
-    },
-    refreshSessions: () => setRefreshKey((k) => k + 1),
-  }), [activeCwd, handleNewSession, handleSelectSession, projectTrustCwd, selectedSession?.id, sessionCatalog]));
+  }), [activeCwd, handleNewSession, handleSelectSession, selectedSession?.id, sessionCatalog]));
 
   return (
     <OpenSessionContext.Provider value={openSessionInPage}>

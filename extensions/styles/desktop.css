@@ -118,7 +118,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   flex: none;
   display: flex;
   flex-direction: column;
-  padding: 10px max(6px, var(--session-tree-scrollbar, 0px)) 0 6px;
+  padding: 8px max(6px, var(--session-tree-scrollbar, 0px)) 0 6px;
   user-select: none;
 }
 
@@ -146,14 +146,14 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 }
 
 .desktop-sb-section + .desktop-sb-section {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .desktop-sb-section-head {
   display: flex;
   align-items: center;
-  height: 24px;
-  padding: 0 0 0 5px;
+  height: var(--row-height, 28px);
+  padding: 0 0 0 6px;
 }
 
 .desktop-sb-section-toggle {
@@ -169,7 +169,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -204,7 +204,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   border-radius: 6px;
   background: transparent;
   color: var(--text-dim);
-  opacity: 0.45;
+  opacity: 0.78;
   cursor: pointer;
   transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }
@@ -228,9 +228,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 .desktop-sb-section-toggle:focus-visible,
 .desktop-sb-add:focus-visible,
 .desktop-sb-chat-row:focus-visible,
-.desktop-sb-more:focus-visible,
-.desktop-sb-pinned-open:focus-visible,
-.desktop-sb-pinned-remove:focus-visible {
+.desktop-sb-more:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -245,22 +243,18 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 }
 
 .desktop-sb-chat-list-wrap {
-  max-height: 210px;
+  max-height: min(210px, 34vh);
   overflow-y: auto;
-  margin-top: 2px;
+  margin-top: 0;
+  margin-bottom: 8px;
 }
 
-.desktop-sb-chat-list,
-.desktop-sb-pinned-list {
+.desktop-sb-chat-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-}
-
-.desktop-sb-pinned-list {
-  margin-top: 2px;
 }
 
 /* Flat 1-level chat rows: sit neatly under "对话" (8px left padding keeps 5px clear of the 3px selection bar),
@@ -281,6 +275,10 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 
 .desktop-sb-chat-item.is-selected {
   background: var(--bg-selected);
+}
+
+.desktop-sb-chat-item.is-selected .desktop-sb-chat-title {
+  font-weight: 500;
 }
 
 .desktop-sb-chat-item.is-selected::before {
@@ -312,13 +310,13 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 4px 0 8px;
+  padding: 0 4px 0 6px;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
@@ -431,7 +429,7 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 .desktop-sb-more {
   width: 100%;
   height: 24px;
-  padding: 0 4px 0 8px;
+  padding: 0 4px 0 6px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -446,91 +444,9 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   color: var(--text-muted);
 }
 
-.desktop-sb-pinned-row {
-  display: flex;
-  align-items: center;
-  height: var(--row-height, 28px);
-  border-radius: 7px;
-  padding-right: 2px;
-}
-
-.desktop-sb-pinned-row:hover {
-  background: var(--bg-hover);
-}
-
-.desktop-sb-pinned-open {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px 0 5px;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.desktop-sb-pinned-open::before {
-  content: "";
-  flex: none;
-  width: 13px;
-  height: 13px;
-  background-color: var(--text-dim);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z'/%3E%3C/svg%3E") no-repeat center / contain;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z'/%3E%3C/svg%3E") no-repeat center / contain;
-}
-
-.desktop-sb-pinned-row:hover .desktop-sb-pinned-open::before {
-  background-color: var(--text-muted);
-}
-
-.desktop-sb-pinned-row:hover .desktop-sb-pinned-open {
-  color: var(--text);
-}
-
-.desktop-sb-pinned-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.desktop-sb-pinned-remove {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-dim);
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-}
-
-.desktop-sb-pinned-row:hover .desktop-sb-pinned-remove,
-.desktop-sb-pinned-remove:focus-visible {
-  opacity: 1;
-}
-
-.desktop-sb-pinned-remove:hover {
-  background: var(--bg-selected);
-  color: var(--text);
-}
-
 /* Replace project group chevrons with crisp open/closed folder icons in pure CSS (0 SessionTree edits). */
 .session-tree-group-toggle {
-  gap: 4px;
+  gap: 6px;
   padding-left: 5px;
 }
 
@@ -541,16 +457,16 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
 .session-tree-group-toggle::before {
   content: "";
   flex: none;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   background-color: var(--text-dim);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z'/%3E%3C/svg%3E") no-repeat center / contain;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z'/%3E%3C/svg%3E") no-repeat center / contain;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z'/%3E%3C/svg%3E") no-repeat center / contain;
 }
 
 .session-tree-group-toggle[aria-expanded="true"]::before {
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E") no-repeat center / contain;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E") no-repeat center / contain;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E") no-repeat center / contain;
 }
 
 .session-tree-group.is-current .session-tree-group-toggle::before,
@@ -558,19 +474,19 @@ html[data-desktop-caption]:not([data-desktop-fullscreen]) [data-window-controls]
   background-color: var(--text-muted);
 }
 
-/* Align project session titles pixel-for-pixel with the project name after its 13px folder icon (6+5+13+4 = 28px). */
+/* Align project session titles pixel-for-pixel with the project name after its 14px folder icon (6+5+14+6 = 31px). */
 .sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) .session-tree-session {
-  padding-left: 22px;
+  padding-left: 25px;
 }
 
 .sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) .session-tree-group-empty,
 .sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) .session-tree-more {
-  padding-left: calc(var(--session-tree-inset-left) + 22px);
+  padding-left: calc(var(--session-tree-inset-left) + 25px);
 }
 
-/* Keep SessionTree directly at pi-web's native 6px/11px/26px grid with tight 2px gap below Projects. */
+/* Keep SessionTree on pi-web's native 28px/8px grid with 6px lead-in below the Projects header. */
 .sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) > .session-tree {
-  margin-top: 2px;
+  margin-top: 6px;
 }
 
 .sidebar-sessions-view[data-list-mode="projects"]:not(.sidebar-archive-view) > .session-tree .session-tree-message {

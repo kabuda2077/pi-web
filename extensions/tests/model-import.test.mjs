@@ -5,8 +5,10 @@ import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
   IMPORT_CONTEXT_KEY,
+  assertImportDefaultsWritable,
   extractImportContextWindows,
   mergeCatalogPresetIntoModel,
+  normalizeImportDefaults,
   parseImportContextWindow,
   withoutImportDefaults,
 } = await jiti.import("../lib/model-import.ts");
@@ -51,4 +53,23 @@ test("mergeCatalogPresetIntoModel fills empty fields and applies default context
   // Explicit provider default context window overrides catalog default on import.
   assert.equal(merged.contextWindow, 128000);
   assert.equal(merged.maxTokens, 64000);
+});
+
+test("normalizeImportDefaults converts valid string values to numbers and rejects invalid values", () => {
+  const normalized = normalizeImportDefaults({
+    providers: {
+      custom: { [IMPORT_CONTEXT_KEY]: "128000", models: [] },
+    },
+  });
+  assert.strictEqual(normalized.providers.custom[IMPORT_CONTEXT_KEY], 128000);
+  assert.throws(
+    () => normalizeImportDefaults({ providers: { bad: { [IMPORT_CONTEXT_KEY]: "nope", models: [] } } }),
+    /bad/,
+  );
+  // When initial defaults failed to load, editing a single provider must not overwrite others.
+  assert.doesNotThrow(() => assertImportDefaultsWritable({ providers: { plain: { models: [] } } }, false));
+  assert.throws(
+    () => assertImportDefaultsWritable({ providers: { a: { [IMPORT_CONTEXT_KEY]: 128000, models: [] } } }, false),
+    /reload Settings/i,
+  );
 });

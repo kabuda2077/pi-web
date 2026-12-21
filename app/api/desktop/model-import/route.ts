@@ -1,5 +1,5 @@
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
-import { readDesktopConfig, updateDesktopConfig } from "@/extensions/lib/desktop-config";
+import { readDesktopConfigStrict, updateDesktopConfig } from "@/extensions/lib/desktop-config";
 import { parseImportContextWindow } from "@/extensions/lib/model-import";
 
 export const dynamic = "force-dynamic";
@@ -7,8 +7,15 @@ export const dynamic = "force-dynamic";
 const MAX_PROVIDERS = 1000;
 
 export function GET() {
-  const config = readDesktopConfig();
-  return Response.json({ contextWindows: config.modelImportContextWindows });
+  try {
+    const config = readDesktopConfigStrict();
+    return Response.json({ contextWindows: config.modelImportContextWindows });
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof Error ? error.message : String(error) },
+      { status: 500 },
+    );
+  }
 }
 
 export async function PUT(request: Request) {

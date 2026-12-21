@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect } from "react";
 import type { TaskActivity } from "@/extensions/lib/task-groups";
+import type { SessionUiState } from "@/lib/session-ui-state-shared";
 import type { SessionInfo } from "@/lib/types";
 
 export interface DesktopAppBridge {
@@ -10,8 +11,11 @@ export interface DesktopAppBridge {
   activeCwd: string | null;
   selectSession: (session: SessionInfo) => void;
   newSessionInCwd: (cwd: string) => void;
-  openSettings: () => void;
-  refreshSessions: () => void;
+}
+
+export interface DesktopSidebarSnapshot {
+  activity: TaskActivity;
+  uiState: SessionUiState;
 }
 
 export interface DesktopWorkspaceState {
@@ -19,8 +23,8 @@ export interface DesktopWorkspaceState {
   selectedSessionId: string | null;
   tasksOpen: boolean;
   tempChatCwds: readonly string[];
-  pinnedProjects: readonly string[];
   activity: TaskActivity;
+  uiState: SessionUiState;
   startingChat: boolean;
   chatError: string | null;
   projectsCollapsed: boolean;
@@ -29,16 +33,16 @@ export interface DesktopWorkspaceState {
   setTasksOpen: (open: boolean) => void;
   setProjectsCollapsed: (collapsed: boolean) => void;
   startQuickChat: () => void;
-  openAddProjectPicker: () => void;
-  openPinnedProject: (projectPath: string) => void;
-  removePinnedProject: (projectPath: string) => void;
+  onTempChatRootChanged: (nextRoot: string) => void;
   openSession: (session: SessionInfo) => void;
   installUpdate: () => void;
 }
 
 type BridgeRegistrar = (bridge: DesktopAppBridge | null) => void;
+type SidebarSnapshotRegistrar = (snapshot: DesktopSidebarSnapshot | null) => void;
 
 export const DesktopAppBridgeRegistrarContext = createContext<BridgeRegistrar | null>(null);
+export const DesktopSidebarSnapshotRegistrarContext = createContext<SidebarSnapshotRegistrar | null>(null);
 export const DesktopTempChatCwdsContext = createContext<readonly string[]>([]);
 export const DesktopWorkspaceContext = createContext<DesktopWorkspaceState | null>(null);
 
@@ -51,8 +55,8 @@ export function useDesktopWorkspace(): DesktopWorkspaceState | null {
 }
 
 /**
- * Called once inside AppShell to connect pi-web's live session navigation and
- * settings controls to DesktopFrame without modifying SessionTree.
+ * Called once inside AppShell to connect pi-web's live session navigation to
+ * DesktopFrame without modifying SessionTree.
  */
 export function useRegisterDesktopAppBridge(bridge: DesktopAppBridge): void {
   const register = useContext(DesktopAppBridgeRegistrarContext);
@@ -60,6 +64,23 @@ export function useRegisterDesktopAppBridge(bridge: DesktopAppBridge): void {
     if (!register) return;
     register(bridge);
   }, [register, bridge]);
+
+  useEffect(() => {
+    if (!register) return;
+    return () => register(null);
+  }, [register]);
+}
+
+/**
+ * Shares SessionSidebar's single /api/agent/running poll and pi-web UI state
+ * (archive flags, project renames) with DesktopFrame and TasksView.
+ */
+export function usePublishDesktopSidebarSnapshot(snapshot: DesktopSidebarSnapshot): void {
+  const register = useContext(DesktopSidebarSnapshotRegistrarContext);
+  useEffect(() => {
+    if (!register) return;
+    register(snapshot);
+  }, [register, snapshot]);
 
   useEffect(() => {
     if (!register) return;

@@ -1,17 +1,16 @@
 "use client";
 
-import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { SidebarMenuAnchor } from "@/components/SidebarMenu";
 import { ArchiveIcon, MoreIcon, PinIcon, SpinnerIcon } from "@/components/SidebarIcons";
 import type { DesktopChatRow } from "@/extensions/hooks/useDesktopSidebar";
 import { useDesktopI18n } from "@/extensions/i18n/messages";
 import { useDesktopWorkspace } from "@/extensions/lib/app-bridge";
-import { normalizePathKey } from "@/extensions/lib/path-keys";
 import { activeTaskCount } from "@/extensions/lib/task-groups";
 import { useI18n } from "@/hooks/useI18n";
 import { formatShortRelativeTime } from "@/lib/i18n/format";
 import type { SessionFamily } from "@/lib/session-family";
-import { projectNameOf, type SidebarListMode } from "@/lib/session-tree";
+import type { SidebarListMode } from "@/lib/session-tree";
 import { sessionRowTitle } from "@/components/SessionTree";
 
 const INITIAL_CHATS_VISIBLE = 5;
@@ -38,7 +37,7 @@ export function DesktopTasksHeaderButton() {
   const { td } = useDesktopI18n();
   if (!workspace) return null;
 
-  const taskCount = activeTaskCount(workspace.activity);
+  const taskCount = activeTaskCount(workspace.activity, workspace.sessions);
   const hasAwaiting = workspace.activity.awaitingInputSessionIds.size > 0;
   const label = taskCount > 0 ? `${td("rail.tasks")} (${taskCount})` : td("rail.tasks");
 
@@ -80,7 +79,7 @@ export function DesktopTasksHeaderButton() {
 /**
  * Flat 2-level sidebar sections placed directly above pi-web's SessionTree:
  *   - Chats (quiet section label + "+" button + flat 1-level rows with native [Archive] [⋯] actions)
- *   - Projects (quiet section label + "+" button + inline unstarted pinned projects)
+ *   - Projects (quiet section label + "+" button; all projects render natively inside SessionTree)
  *
  * Aligns strictly to pi-web's native sidebar grid while leaving SessionTree untouched.
  */
@@ -88,11 +87,13 @@ export function DesktopSidebarSlot({
   listMode = "projects",
   chatRows = [],
   projectCount = 0,
+  onAddProject,
   rowHandlers,
 }: {
   listMode?: SidebarListMode;
   chatRows?: readonly DesktopChatRow[];
   projectCount?: number;
+  onAddProject?: (opener: HTMLElement | null) => void;
   rowHandlers?: DesktopChatRowHandlers;
 }) {
   const workspace = useDesktopWorkspace();
@@ -101,14 +102,7 @@ export function DesktopSidebarSlot({
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const [showAllChats, setShowAllChats] = useState(false);
   const [renameDrafts, setRenameDrafts] = useState<Record<string, string>>({});
-
-  const unstartedPinnedProjects = useMemo(() => {
-    if (!workspace) return [];
-    const known = new Set(
-      workspace.sessions.map((s) => normalizePathKey(s.projectRoot || s.cwd)),
-    );
-    return workspace.pinnedProjects.filter((p) => !known.has(normalizePathKey(p)));
-  }, [workspace]);
+  const settledRenameIdRef = useRef<string | null>(null);
 
   if (!workspace) return null;
 
@@ -138,7 +132,6 @@ export function DesktopSidebarSlot({
     ? chatRows
     : chatRows.slice(0, INITIAL_CHATS_VISIBLE);
   const hiddenChatsCount = Math.max(0, chatRows.length - visibleChats.length);
-  const totalProjectCount = projectCount + unstartedPinnedProjects.length;
 
   return (
     <div className="desktop-sidebar-sections">
@@ -205,13 +198,25 @@ export function DesktopSidebarSlot({
 
                 if (rowHandlers && rowHandlers.renamingRootId === session.id) {
                   const draft = renameDrafts[session.id] ?? title;
-                  const commit = () => {
-                    rowHandlers.onRenameCommit(row.family, draft);
+                  const clearDraft = () => {
                     setRenameDrafts((prev) => {
+                      if (!Object.hasOwn(prev, session.id)) return prev;
                       const next = { ...prev };
                       delete next[session.id];
                       return next;
                     });
+                  };
+                  const commit = () => {
+                    if (settledRenameIdRef.current === session.id) return;
+                    settledRenameIdRef.current = session.id;
+                    rowHandlers.onRenameCommit(row.family, draft);
+                    clearDraft();
+                  };
+                  const cancel = () => {
+                    if (settledRenameIdRef.current === session.id) return;
+                    settledRenameIdRef.current = session.id;
+                    clearDraft();
+                    rowHandlers.onRenameCancel();
                   };
                   return (
                     <li key={row.key} className="desktop-sb-chat-item is-renaming" data-row-key={row.key}>
@@ -221,16 +226,20 @@ export function DesktopSidebarSlot({
                         value={draft}
                         aria-label={t("sidebar.rename")}
                         autoFocus
-                        onFocus={(e) => e.currentTarget.select()}
+                        onFocus={(e) => {
+                          settledRenameIdRef.current = null;
+                          e.currentTarget.select();
+                        }}
                         onChange={(e) => setRenameDrafts((prev) => ({ ...prev, [session.id]: e.target.value }))}
                         onBlur={commit}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                           if (e.key === "Enter") {
                             e.preventDefault();
                             commit();
                           } else if (e.key === "Escape") {
                             e.preventDefault();
-                            rowHandlers.onRenameCancel();
+                            cancel();
                           }
                         }}
                       />
@@ -359,7 +368,7 @@ export function DesktopSidebarSlot({
         )}
       </div>
 
-      {/* 2. Projects section label + inline unstarted pinned projects */}
+      {/* 2. Projects section label */}
       <div className="desktop-sb-section desktop-sb-projects-section">
         <div className="desktop-sb-section-head">
           <button
@@ -369,8 +378,8 @@ export function DesktopSidebarSlot({
             onClick={() => workspace.setProjectsCollapsed(!workspace.projectsCollapsed)}
           >
             <span className="desktop-sb-section-label">{td("rail.projects")}</span>
-            {totalProjectCount > 0 && (
-              <span className="desktop-sb-dim-count">{totalProjectCount}</span>
+            {projectCount > 0 && (
+              <span className="desktop-sb-dim-count">{projectCount}</span>
             )}
           </button>
           <button
@@ -378,41 +387,17 @@ export function DesktopSidebarSlot({
             className="desktop-sb-add"
             title={td("rail.addProject")}
             aria-label={td("rail.addProject")}
-            onClick={workspace.openAddProjectPicker}
+            onClick={(event) => {
+              workspace.setProjectsCollapsed(false);
+              workspace.setTasksOpen(false);
+              onAddProject?.(event.currentTarget);
+            }}
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
           </button>
         </div>
-
-        {!workspace.projectsCollapsed && unstartedPinnedProjects.length > 0 && (
-          <ul className="desktop-sb-pinned-list">
-            {unstartedPinnedProjects.map((projectPath) => (
-              <li key={projectPath} className="desktop-sb-pinned-row">
-                <button
-                  type="button"
-                  className="desktop-sb-pinned-open"
-                  title={projectPath}
-                  onClick={() => workspace.openPinnedProject(projectPath)}
-                >
-                  <span className="desktop-sb-pinned-name">
-                    {projectNameOf(projectPath) || projectPath}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="desktop-sb-pinned-remove"
-                  title={td("rail.removePinned")}
-                  aria-label={td("rail.removePinned")}
-                  onClick={() => workspace.removePinnedProject(projectPath)}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </div>
   );

@@ -17,8 +17,8 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_window_state::StateFlags;
 use window::{window_state_of, WindowController, WindowStatePayload, MAIN_WINDOW_LABEL};
 
-struct AppServices {
-    backend: Backend,
+pub(crate) struct AppServices {
+    pub(crate) backend: Backend,
     windows: WindowController,
     store: StateStore,
 }
@@ -68,9 +68,10 @@ fn focus_main_window(app: AppHandle, services: State<'_, AppServices>) {
 fn reveal_file(services: State<'_, AppServices>, file_path: String) -> bool {
     let ok = security::reveal_in_explorer(&file_path);
     if !ok {
-        services
-            .backend
-            .log(&format!("reveal_file refused or missing: {}", &file_path[..file_path.len().min(200)]));
+        services.backend.log(&format!(
+            "reveal_file refused or missing: {}",
+            security::truncate_for_log(&file_path, 200)
+        ));
     }
     ok
 }
@@ -224,12 +225,23 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build Pi Desktop");
 
-    app.run(|app_handle, event| {
-        if let RunEvent::Exit = event {
+    app.run(|app_handle, event| match event {
+        RunEvent::ExitRequested { api, .. } => {
+            // Destroying the last window after tray idle reclamation must keep the
+            // tray process and Node sidecar alive; only explicit Quit/restart exits.
+            let quitting = app_handle
+                .try_state::<AppServices>()
+                .is_some_and(|services| services.backend.is_quitting());
+            if !quitting {
+                api.prevent_exit();
+            }
+        }
+        RunEvent::Exit => {
             if let Some(services) = app_handle.try_state::<AppServices>() {
                 services.backend.mark_quitting();
                 services.backend.stop();
             }
         }
+        _ => {}
     });
 }

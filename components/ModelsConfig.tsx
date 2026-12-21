@@ -5,7 +5,7 @@ import { LLAMA_CPP_PROVIDER_ID } from "@/lib/provider-listing";
 import { useState, useEffect, useCallback, useId, useMemo, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { ModelCatalogPreset, ModelCatalogRecommendation } from "@/lib/model-catalog";
-import { mergeCatalogPresetIntoModel, parseImportContextWindow, runModelImportEnrichment, saveImportDefaults, withImportDefaults, withoutImportDefaults, type ModelImportStatus } from "@/extensions/lib/model-import";
+import { assertImportDefaultsWritable, mergeCatalogPresetIntoModel, normalizeImportDefaults, parseImportContextWindow, runModelImportEnrichment, saveImportDefaults, withImportDefaults, withoutImportDefaults, type ModelImportStatus } from "@/extensions/lib/model-import";
 import { ModelImportControls } from "@/extensions/inline/ModelImportControls";
 import type { DiscoveredModel } from "@/lib/model-discovery";
 import { ContextWindowError, normalizeContextWindowOverrides, withContextWindowOverride } from "@/lib/model-context";
@@ -2156,7 +2156,10 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
    * applies it like every other visible edit; Rename applies it right away.
    */
   const [providerNameDraft, setProviderNameDraft] = useState<{ provider: string; name: string } | null>(null);
-  const [importStatus, setImportStatus] = useState<ModelImportStatus | null>(null);
+  const [importStatuses, setImportStatuses] = useState<Record<string, ModelImportStatus>>({});
+  const importDefaultsLoadedRef = useRef(false);
+  const configRef = useRef(config);
+  configRef.current = config;
 
   /** Resolves true once the lists and runtime names have been replaced. */
   const refreshAuthProviders = useCallback(() => fetch("/api/auth/providers")
@@ -2174,7 +2177,8 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
     fetch("/api/models-config")
       .then((r) => readJsonOrThrow<ModelsJson>(r))
       .then((d) => withImportDefaults(d.providers ? d : { ...d, providers: {} }))
-      .then((normalized) => {
+      .then(({ config: normalized, loaded }) => {
+        importDefaultsLoadedRef.current = loaded;
         setConfig(normalized);
         setSavedConfig(normalized);
         savedProvidersRef.current = new Set(Object.keys(normalized.providers ?? {}));
@@ -2327,32 +2331,45 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
   }, []);
 
   const addDiscoveredModels = useCallback((providerName: string, discovered: DiscoveredModel[]) => {
-    let addedIds: string[] = [];
-    let baseUrl: string | undefined;
-    let defaultCtx: number | undefined;
+    const currentProvider = configRef.current.providers?.[providerName] ?? {};
+    const existingIds = new Set((currentProvider.models ?? []).map((model) => model.id));
+    const fresh: DiscoveredModel[] = [];
+    for (const discoveredModel of discovered) {
+      if (existingIds.has(discoveredModel.id)) continue;
+      existingIds.add(discoveredModel.id);
+      fresh.push(discoveredModel);
+    }
+    if (fresh.length === 0) return;
+    const baseUrl = currentProvider.baseUrl;
+    const defaultCtx = parseImportContextWindow(currentProvider.piWebImportContextWindow);
+    const addedIds = fresh.map((model) => model.id);
+    trackAddedModels(savedModelIdsRef.current, providerName, fresh.length);
     setConfig((prev) => {
       const provider = prev.providers?.[providerName] ?? {};
-      baseUrl = provider.baseUrl;
-      defaultCtx = parseImportContextWindow(provider.piWebImportContextWindow);
       const models = [...(provider.models ?? [])];
-      const existingIds = new Set(models.map((model) => model.id));
-      const fresh = discovered.filter((model) => !existingIds.has(model.id));
-      addedIds = fresh.map((model) => model.id);
-      trackAddedModels(savedModelIdsRef.current, providerName, fresh.length);
+      const known = new Set(models.map((model) => model.id));
       for (const discoveredModel of fresh) {
+        if (known.has(discoveredModel.id)) continue;
+        known.add(discoveredModel.id);
         models.push(mergeCatalogPresetIntoModel({ ...discoveredModel }, undefined, defaultCtx));
       }
       return { ...prev, providers: { ...(prev.providers ?? {}), [providerName]: { ...provider, models } } };
     });
-    runModelImportEnrichment(providerName, addedIds, baseUrl, setImportStatus, (presets, idSet) => {
-      setConfig((prev) => {
-        const provider = prev.providers?.[providerName];
-        if (!provider?.models) return prev;
-        const ctx = parseImportContextWindow(provider.piWebImportContextWindow);
-        const models = provider.models.map((m) => (idSet.has(m.id) && presets.has(m.id) ? mergeCatalogPresetIntoModel(m, presets.get(m.id), ctx) : m));
-        return { ...prev, providers: { ...(prev.providers ?? {}), [providerName]: { ...provider, models } } };
-      });
-    });
+    runModelImportEnrichment(
+      providerName,
+      addedIds,
+      baseUrl,
+      (status) => setImportStatuses((prev) => ({ ...prev, [status.provider]: status })),
+      (presets, idSet) => {
+        setConfig((prev) => {
+          const provider = prev.providers?.[providerName];
+          if (!provider?.models) return prev;
+          // Preserve any manual contextWindow edit made while enrichment was in flight.
+          const models = provider.models.map((m) => (idSet.has(m.id) && presets.has(m.id) ? mergeCatalogPresetIntoModel(m, presets.get(m.id)) : m));
+          return { ...prev, providers: { ...(prev.providers ?? {}), [providerName]: { ...provider, models } } };
+        });
+      },
+    );
   }, []);
 
   const updateModel = useCallback((providerName: string, index: number, m: ModelEntry) => {
@@ -2501,7 +2518,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
   }, [config, loadError, modelSelection, saving]);
 
   const handleSave = useCallback(async () => {
-    if (loadError) return;
+    if (loading || !savedConfig || loadError) return;
     setSaving(true);
     setSaveError(null);
     setSavedOk(false);
@@ -2520,6 +2537,8 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
     }
     try {
       draft = normalizeContextWindowOverrides(draft);
+      draft = normalizeImportDefaults(draft);
+      assertImportDefaultsWritable(draft, importDefaultsLoadedRef.current);
       checkProviderEntries(draft);
       checkImageMaxBytes(draft);
       checkSamplingParams(draft);
@@ -2529,7 +2548,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
         body: JSON.stringify(withoutImportDefaults(draft)),
       });
       await readJsonOrThrow(res);
-      await saveImportDefaults(draft);
+      await saveImportDefaults(draft, importDefaultsLoadedRef.current);
       setSavedOk(true);
       setSavedConfig(draft);
       setTimeout(() => setSavedOk(false), 2000);
@@ -2558,7 +2577,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
     } finally {
       setSaving(false);
     }
-  }, [applyProviderRename, config, enabledModels, loadError, providerNameDraft, refreshAuthProviders, t]);
+  }, [applyProviderRename, config, enabledModels, loadError, loading, providerNameDraft, refreshAuthProviders, savedConfig, t]);
 
   const providers = Object.entries(config.providers ?? {}).filter(([id, entry]) => {
     if (!isOverridesOnly(entry) || savedNames.has(id)) return true;
@@ -2611,7 +2630,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
           onRename={(n) => renameProvider(selection.name, n)}
           onDelete={() => deleteProvider(selection.name)}
           onAddModels={(models) => addDiscoveredModels(selection.name, models)}
-          importStatus={importStatus?.provider === selection.name ? importStatus : null}
+          importStatus={importStatuses[selection.name] ?? null}
           enabledModels={enabledModels}
         />
       );
@@ -2874,7 +2893,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
           <ConfigButton
             variant="primary"
             onClick={handleSave}
-            disabled={saving || savedOk || loadError !== null}
+            disabled={loading || savedConfig === null || saving || savedOk || loadError !== null}
             className={savedOk ? "is-success" : undefined}
           >
             {savedOk && (

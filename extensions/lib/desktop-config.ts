@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import lockfile from "proper-lockfile";
@@ -23,7 +23,6 @@ export interface DesktopConfig {
     cwds: string[];
   };
   modelImportContextWindows: Record<string, number>;
-  pinnedProjects: string[];
 }
 
 const WRITE_QUEUE = Symbol.for("pi-desktop:config-write-queue");
@@ -49,7 +48,6 @@ function emptyConfig(): DesktopConfig {
     version: 1,
     tempChats: { root: null, cwds: [] },
     modelImportContextWindows: {},
-    pinnedProjects: [],
   };
 }
 
@@ -61,8 +59,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseConfig(raw: unknown): DesktopConfig {
-  if (!isRecord(raw)) return emptyConfig();
+function parseConfig(raw: unknown): DesktopConfig | null {
+  if (!isRecord(raw)) return null;
   const tempRaw = isRecord(raw.tempChats) ? raw.tempChats : {};
   const root = isAbsolutePath(tempRaw.root) ? tempRaw.root : null;
   const cwds = Array.isArray(tempRaw.cwds) ? tempRaw.cwds.filter(isAbsolutePath) : [];
@@ -81,16 +79,36 @@ function parseConfig(raw: unknown): DesktopConfig {
     }
   }
 
-  const pinnedProjects = Array.isArray(raw.pinnedProjects)
-    ? Array.from(new Set(raw.pinnedProjects.filter(isAbsolutePath)))
-    : [];
-
   return {
     version: 1,
     tempChats: { root, cwds },
     modelImportContextWindows: contextWindows,
-    pinnedProjects,
   };
+}
+
+function backUpCorruptConfig(filePath: string): void {
+  const backup = `${filePath}.corrupt-${Date.now()}`;
+  renameSync(filePath, backup);
+  console.warn(`[pi-desktop] ${filePath} could not be parsed; moved to ${backup} and started fresh`);
+}
+
+/**
+ * Strict read for routes that must not mistake an unreadable or corrupt config
+ * for an empty config. Only returns defaults when the file is missing (ENOENT).
+ */
+export function readDesktopConfigStrict(dataDir = getDesktopDataDir()): DesktopConfig {
+  const filePath = getDesktopConfigPath(dataDir);
+  const text = readRegularFileText(filePath, MAX_BYTES);
+  if (text === undefined) return emptyConfig();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`Desktop config is invalid JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const parsed = parseConfig(raw);
+  if (!parsed) throw new Error("Desktop config root must be a JSON object");
+  return parsed;
 }
 
 export function readDesktopConfig(dataDir = getDesktopDataDir()): DesktopConfig {
@@ -103,7 +121,7 @@ export function readDesktopConfig(dataDir = getDesktopDataDir()): DesktopConfig 
   }
   if (text === undefined) return emptyConfig();
   try {
-    return parseConfig(JSON.parse(text));
+    return parseConfig(JSON.parse(text)) ?? emptyConfig();
   } catch {
     return emptyConfig();
   }
@@ -122,13 +140,37 @@ export async function updateDesktopConfig<T>(
       onCompromised: (error) => console.warn(`[pi-desktop] config lock compromised: ${error.message}`),
     });
     try {
-      const config = readDesktopConfig(dataDir);
+      // Propagate genuine I/O / oversize errors instead of clobbering the file with empty defaults.
+      const text = readRegularFileText(filePath, MAX_BYTES);
+      let config: DesktopConfig;
+      let corrupt = false;
+      if (text === undefined) {
+        config = emptyConfig();
+      } else {
+        try {
+          const parsed = parseConfig(JSON.parse(text));
+          if (parsed) {
+            config = parsed;
+          } else {
+            corrupt = true;
+            config = emptyConfig();
+          }
+        } catch {
+          corrupt = true;
+          config = emptyConfig();
+        }
+      }
       return await operation(config, () => {
-        const text = `${JSON.stringify(config, null, 2)}\n`;
-        if (Buffer.byteLength(text) > MAX_BYTES) {
+        const out = `${JSON.stringify(config, null, 2)}\n`;
+        if (Buffer.byteLength(out) > MAX_BYTES) {
           throw new Error("Desktop configuration exceeds maximum size");
         }
-        writePrivateFileAtomicSync(filePath, text);
+        if (corrupt) {
+          // Abort the write if the corrupt original cannot be preserved first.
+          backUpCorruptConfig(filePath);
+          corrupt = false;
+        }
+        writePrivateFileAtomicSync(filePath, out);
       });
     } finally {
       await release();

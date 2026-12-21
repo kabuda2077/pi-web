@@ -35,6 +35,13 @@ pub enum ServerPhase {
     Failed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivityState {
+    Idle,
+    Busy,
+    Unknown,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct BackendStatus {
     pub phase: ServerPhase,
@@ -127,6 +134,9 @@ impl Backend {
     }
 
     fn start_sync(&self, on_change: Arc<dyn Fn(BackendStatus) + Send + Sync>) {
+        if self.is_quitting() {
+            return;
+        }
         if self.paths.packaged {
             if let Err(err) = prepare_route_cache(&self.paths.server_dir) {
                 self.log(&format!("route-cache preparation warning: {err}"));
@@ -188,6 +198,9 @@ impl Backend {
         }
         cmd.env("PI_DESKTOP_DATA_DIR", &self.paths.data_dir);
 
+        if self.is_quitting() {
+            return;
+        }
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(err) => {
@@ -237,7 +250,7 @@ impl Backend {
                 self.fail("Server process exited before answering", &on_change);
                 return;
             }
-            if http_get(HOST, port, "/", FIRST_PAGE_ATTEMPT).is_ok() {
+            if matches!(http_get(HOST, port, "/", FIRST_PAGE_ATTEMPT), Ok((200..=399, _))) {
                 ready = true;
                 break;
             }
@@ -371,6 +384,9 @@ impl Backend {
     }
 
     pub fn restart(&self, on_change: Arc<dyn Fn(BackendStatus) + Send + Sync>) {
+        if self.is_quitting() {
+            return;
+        }
         {
             let mut guard = self.inner.lock().unwrap();
             if guard.phase == ServerPhase::Starting || guard.phase == ServerPhase::Restarting {
@@ -385,6 +401,9 @@ impl Backend {
         }
         on_change(self.status());
         self.stop();
+        if self.is_quitting() {
+            return;
+        }
         self.start(on_change);
     }
 
@@ -400,26 +419,14 @@ impl Backend {
         }
     }
 
-    /// True if an agent run or subagent is actively running.
-    pub fn tasks_running(&self) -> bool {
+    /// Checks whether any agent run, awaiting-input prompt, subagent, or terminal
+    /// is active. Returns `Unknown` if the server is Ready but status cannot be read.
+    pub fn activity_state(&self) -> ActivityState {
         let Some(port) = self.ready_port() else {
-            return false;
-        };
-        let Ok(json) = http_get_json(HOST, port, "/api/agent/running", STATUS_TIMEOUT) else {
-            return false;
-        };
-        has_non_empty_array(&json, "runningSessionIds")
-            || has_non_empty_array(&json, "subagentsActiveSessionIds")
-    }
-
-    /// True if a hidden WebView must remain loaded (running/awaiting tasks or open terminals).
-    /// Conservative: returns `true` if status cannot be read.
-    pub fn page_still_needed(&self) -> bool {
-        let Some(port) = self.ready_port() else {
-            return true;
+            return ActivityState::Idle;
         };
         let Ok(running) = http_get_json(HOST, port, "/api/agent/running", STATUS_TIMEOUT) else {
-            return true;
+            return ActivityState::Unknown;
         };
         for key in [
             "runningSessionIds",
@@ -427,18 +434,28 @@ impl Backend {
             "subagentsActiveSessionIds",
         ] {
             match running.get(key).and_then(|v| v.as_array()) {
-                Some(arr) if !arr.is_empty() => return true,
-                None => return true,
+                Some(arr) if !arr.is_empty() => return ActivityState::Busy,
+                None => return ActivityState::Unknown,
                 _ => {}
             }
         }
         let Ok(debug) = http_get_json(HOST, port, "/api/agent/debug", STATUS_TIMEOUT) else {
-            return true;
+            return ActivityState::Unknown;
         };
         match debug.pointer("/server/terminals/count").and_then(|v| v.as_u64()) {
-            Some(0) => false,
-            _ => true,
+            Some(0) => ActivityState::Idle,
+            Some(_) => ActivityState::Busy,
+            None => ActivityState::Unknown,
         }
+    }
+
+    /// True if a hidden WebView must remain loaded (running/awaiting tasks or open terminals).
+    /// Conservative: returns `true` if status cannot be read or server is not ready.
+    pub fn page_still_needed(&self) -> bool {
+        if self.ready_port().is_none() {
+            return true;
+        }
+        self.activity_state() != ActivityState::Idle
     }
 
     fn ready_port(&self) -> Option<u16> {
@@ -449,13 +466,6 @@ impl Backend {
             None
         }
     }
-}
-
-fn has_non_empty_array(value: &serde_json::Value, key: &str) -> bool {
-    value
-        .get(key)
-        .and_then(|v| v.as_array())
-        .is_some_and(|arr| !arr.is_empty())
 }
 
 fn recent_tail(lines: &VecDeque<String>) -> String {

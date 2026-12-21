@@ -2,7 +2,10 @@
 
 import { useCallback, useMemo } from "react";
 import { useDesktopI18n } from "@/extensions/i18n/messages";
-import { useDesktopTempChatCwds } from "@/extensions/lib/app-bridge";
+import {
+  useDesktopTempChatCwds,
+  usePublishDesktopSidebarSnapshot,
+} from "@/extensions/lib/app-bridge";
 import { isTempChatCwd } from "@/extensions/lib/path-keys";
 import {
   adaptDesktopTreeRows,
@@ -35,6 +38,7 @@ export function useDesktopSidebar({
   uiState,
   runningIds,
   awaitingIds,
+  subagentsActiveIds,
   unreadIds,
   selectedSessionId,
 }: {
@@ -44,6 +48,7 @@ export function useDesktopSidebar({
   uiState: SessionUiState;
   runningIds: ReadonlySet<string>;
   awaitingIds: ReadonlySet<string>;
+  subagentsActiveIds: ReadonlySet<string>;
   unreadIds: ReadonlySet<string>;
   selectedSessionId: string | null;
 }) {
@@ -51,9 +56,43 @@ export function useDesktopSidebar({
   const { td } = useDesktopI18n();
   const chatsLabel = td("rail.chats");
 
+  const sidebarSnapshot = useMemo(
+    () => ({
+      activity: {
+        runningSessionIds: runningIds,
+        awaitingInputSessionIds: awaitingIds,
+        subagentsActiveSessionIds: subagentsActiveIds,
+      },
+      uiState,
+    }),
+    [awaitingIds, runningIds, subagentsActiveIds, uiState],
+  );
+  usePublishDesktopSidebarSnapshot(sidebarSnapshot);
+
+  // Build complete families BEFORE splitting Chats vs Projects so cross-worktree
+  // subagents and side chats always stay attached to their parent family.
+  const { chatFamilies, chatMemberIds } = useMemo(() => {
+    if (tempChatCwds.length === 0 || allSessions.length === 0) {
+      return { chatFamilies: [] as SessionFamily[], chatMemberIds: new Set<string>() };
+    }
+    const families = listSessionFamilies(allSessions);
+    const chats: SessionFamily[] = [];
+    const memberIds = new Set<string>();
+    for (const family of families) {
+      if (!isTempChatCwd(family.root.cwd, tempChatCwds)) continue;
+      chats.push(family);
+      for (const id of familyIds(family)) memberIds.add(id);
+    }
+    return { chatFamilies: chats, chatMemberIds: memberIds };
+  }, [allSessions, tempChatCwds]);
+
   const sidebarSessions = useMemo(
-    () => (listMode === "recent" ? allSessions : allSessions.filter((s) => !isTempChatCwd(s.cwd, tempChatCwds))),
-    [allSessions, listMode, tempChatCwds],
+    () => (
+      listMode === "recent"
+        ? allSessions
+        : allSessions.filter((s) => !chatMemberIds.has(s.id))
+    ),
+    [allSessions, chatMemberIds, listMode],
   );
 
   const treeCurrentProject = useMemo(
@@ -68,13 +107,10 @@ export function useDesktopSidebar({
     chatRows: DesktopChatRow[];
     archivedChatCount: number;
   }>(() => {
-    if (tempChatCwds.length === 0) return { chatRows: [], archivedChatCount: 0 };
-    const chatSessions = allSessions.filter((s) => isTempChatCwd(s.cwd, tempChatCwds));
-    if (chatSessions.length === 0) return { chatRows: [], archivedChatCount: 0 };
-    const families = listSessionFamilies(chatSessions);
+    if (chatFamilies.length === 0) return { chatRows: [], archivedChatCount: 0 };
     const live: { family: SessionFamily; pinned: boolean; row: DesktopChatRow }[] = [];
     let archived = 0;
-    for (const family of families) {
+    for (const family of chatFamilies) {
       const ids = familyIds(family);
       const running = ids.some((id) => runningIds.has(id));
       if (isFamilyArchived(family, uiState, runningIds)) {
@@ -116,7 +152,7 @@ export function useDesktopSidebar({
       return (Date.parse(b.family.latestModified) || 0) - (Date.parse(a.family.latestModified) || 0);
     });
     return { chatRows: live.map((entry) => entry.row), archivedChatCount: archived };
-  }, [allSessions, awaitingIds, chatsLabel, runningIds, selectedSessionId, tempChatCwds, uiState, unreadIds]);
+  }, [awaitingIds, chatFamilies, chatsLabel, runningIds, selectedSessionId, uiState, unreadIds]);
 
   const visibleRows = useCallback(
     (rows: readonly SidebarRow[]) =>

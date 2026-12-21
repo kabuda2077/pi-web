@@ -1,10 +1,26 @@
 //! System tray icon, localized menu, and native Windows confirmation dialogs.
 
-use crate::backend::Backend;
+use crate::backend::{ActivityState, Backend};
 use crate::security::open_folder;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::AppHandle;
+
+struct ActionLockGuard(Arc<AtomicBool>);
+
+impl Drop for ActionLockGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn try_acquire_action_lock(flag: &Arc<AtomicBool>) -> Option<ActionLockGuard> {
+    flag.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .ok()
+        .map(|_| ActionLockGuard(flag.clone()))
+}
 
 pub struct TrayStrings {
     pub show: &'static str,
@@ -14,6 +30,9 @@ pub struct TrayStrings {
     pub interrupt_title: &'static str,
     pub interrupt_quit: &'static str,
     pub interrupt_restart: &'static str,
+    pub unknown_title: &'static str,
+    pub unknown_quit: &'static str,
+    pub unknown_restart: &'static str,
 }
 
 pub fn localized_strings() -> TrayStrings {
@@ -29,8 +48,11 @@ pub fn localized_strings() -> TrayStrings {
             logs: "打开日志文件夹",
             quit: "退出",
             interrupt_title: "仍有任务正在运行",
-            interrupt_quit: "现在退出会中断正在运行的任务，确定要退出吗？",
-            interrupt_restart: "现在重启服务会中断正在运行的任务，确定要重启吗？",
+            interrupt_quit: "现在退出会中断正在运行的任务或终端，确定要退出吗？",
+            interrupt_restart: "现在重启服务会中断正在运行的任务或终端，确定要重启吗？",
+            unknown_title: "无法确认后台任务状态",
+            unknown_quit: "暂时无法确认后台是否仍有运行中的任务或终端，确定要退出吗？",
+            unknown_restart: "暂时无法确认后台是否仍有运行中的任务或终端，确定要重启服务吗？",
         }
     } else {
         TrayStrings {
@@ -39,8 +61,11 @@ pub fn localized_strings() -> TrayStrings {
             logs: "Open Logs Folder",
             quit: "Quit",
             interrupt_title: "Tasks are still running",
-            interrupt_quit: "Quitting now will interrupt active tasks. Quit anyway?",
-            interrupt_restart: "Restarting the server will interrupt active tasks. Restart anyway?",
+            interrupt_quit: "Quitting now will interrupt active tasks or terminals. Quit anyway?",
+            interrupt_restart: "Restarting the server will interrupt active tasks or terminals. Restart anyway?",
+            unknown_title: "Could not verify background activity",
+            unknown_quit: "Unable to confirm whether background tasks or terminals are still running. Quit anyway?",
+            unknown_restart: "Unable to confirm whether background tasks or terminals are still running. Restart anyway?",
         }
     }
 }
@@ -111,9 +136,11 @@ pub fn build_tray(
         &[&show_item, &sep1, &restart_item, &logs_item, &sep2, &quit_item],
     )?;
 
-    let on_show = std::sync::Arc::new(on_show);
+    let on_show = Arc::new(on_show);
     let on_show_click = on_show.clone();
+    let on_restart = Arc::new(on_restart);
     let backend_menu = backend.clone();
+    let action_in_flight = Arc::new(AtomicBool::new(false));
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .tooltip("Pi Desktop")
@@ -122,27 +149,55 @@ pub fn build_tray(
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "show" => on_show(app),
             "restart" => {
-                let t = localized_strings();
-                if backend_menu.tasks_running()
-                    && !confirm_warning(t.interrupt_title, t.interrupt_restart)
-                {
+                let Some(guard) = try_acquire_action_lock(&action_in_flight) else {
                     return;
-                }
-                on_restart(app);
+                };
+                let app_handle = app.clone();
+                let backend_bg = backend_menu.clone();
+                let restart_cb = on_restart.clone();
+                std::thread::spawn(move || {
+                    let _guard = guard;
+                    if backend_bg.is_quitting() {
+                        return;
+                    }
+                    let t = localized_strings();
+                    let confirmed = match backend_bg.activity_state() {
+                        ActivityState::Idle => true,
+                        ActivityState::Busy => confirm_warning(t.interrupt_title, t.interrupt_restart),
+                        ActivityState::Unknown => confirm_warning(t.unknown_title, t.unknown_restart),
+                    };
+                    if confirmed && !backend_bg.is_quitting() {
+                        restart_cb(&app_handle);
+                    }
+                });
             }
             "logs" => {
                 let _ = open_folder(&backend_menu.paths().logs_dir);
             }
             "quit" => {
-                let t = localized_strings();
-                if backend_menu.tasks_running()
-                    && !confirm_warning(t.interrupt_title, t.interrupt_quit)
-                {
+                let Some(guard) = try_acquire_action_lock(&action_in_flight) else {
                     return;
-                }
-                backend_menu.mark_quitting();
-                backend_menu.stop();
-                app.exit(0);
+                };
+                let app_handle = app.clone();
+                let backend_bg = backend_menu.clone();
+                std::thread::spawn(move || {
+                    let _guard = guard;
+                    if backend_bg.is_quitting() {
+                        return;
+                    }
+                    let t = localized_strings();
+                    let confirmed = match backend_bg.activity_state() {
+                        ActivityState::Idle => true,
+                        ActivityState::Busy => confirm_warning(t.interrupt_title, t.interrupt_quit),
+                        ActivityState::Unknown => confirm_warning(t.unknown_title, t.unknown_quit),
+                    };
+                    if !confirmed {
+                        return;
+                    }
+                    backend_bg.mark_quitting();
+                    backend_bg.stop();
+                    app_handle.exit(0);
+                });
             }
             _ => {}
         })

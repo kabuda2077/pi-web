@@ -3,7 +3,7 @@
 Clean-slate Windows desktop client for [agegr/pi-web](https://github.com/agegr/pi-web):
 
 - **`src-tauri/`**: Native Windows shell (Tauri v2 / Rust + WebView2) managing the window, tray, Win32 Job Object process supervision, notifications, security policy, and auto-updates.
-- **`extensions/`**: All desktop UI/UX extensions (outer 44px activity rail frame, Tasks view, Quick Chat / General view, inline canvas slots, styles, i18n, unified desktop config, and tests).
+- **`extensions/`**: All desktop UI/UX extensions (integrated sidebar Chats/Projects sections, Tasks overlay, frameless WindowControls, TurnNavigator, model import controls, styles, i18n, unified desktop config, and tests).
 - **`app/api/desktop/`**: All desktop-owned Next.js API routes.
 - **`scripts/desktop/`**: Standalone launcher, packaging pipeline, upstream drift guardrail, upstream merge preview, and isolated Windows test harness.
 

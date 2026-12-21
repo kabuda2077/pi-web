@@ -1376,6 +1376,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     uiState,
     runningIds: runningSessionIds,
     awaitingIds: awaitingInputSessionIds,
+    subagentsActiveIds: subagentsActiveSessionIds,
     unreadIds: unreadSessionIds,
     selectedSessionId,
   });
@@ -2862,6 +2863,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
               <DesktopSidebarSlot
                 {...desktop.slotProps}
                 projectCount={model.projects.length}
+                onAddProject={askFolderForNewSession}
                 rowHandlers={treeProps}
               />
               <SessionTree

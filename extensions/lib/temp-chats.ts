@@ -72,6 +72,13 @@ export async function setTempChatRoot(
     if (config.tempChats.root !== canonical) {
       config.tempChats.root = canonical;
       save();
+      const newRootKey = normalizePathKey(canonical);
+      const holds = holders();
+      for (const [name, folder] of holds) {
+        if (normalizePathKey(dirname(folder)) !== newRootKey) {
+          holds.delete(name);
+        }
+      }
     }
     return { root: canonical };
   }, dataDir);
@@ -159,10 +166,16 @@ export async function reserveTempChat(
 
 export function releaseTempChat({ holder, cwd }: { holder?: string | null; cwd?: string | null }): void {
   const holds = holders();
-  if (holder) holds.delete(holder);
-  if (!cwd) return;
-  const key = normalizePathKey(cwd);
-  for (const [name, folder] of holds) {
-    if (folder === key) holds.delete(name);
+  if (cwd) {
+    const key = normalizePathKey(cwd);
+    if (holder) {
+      if (holds.get(holder) === key) holds.delete(holder);
+      return;
+    }
+    for (const [name, folder] of holds) {
+      if (folder === key) holds.delete(name);
+    }
+    return;
   }
+  if (holder) holds.delete(holder);
 }

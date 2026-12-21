@@ -11,8 +11,10 @@ export function DesktopTasksOverlay() {
     <TasksView
       sessions={workspace.sessions}
       activity={workspace.activity}
+      uiState={workspace.uiState}
       tempChatCwds={workspace.tempChatCwds}
       onOpenSession={workspace.openSession}
+      onClose={() => workspace.setTasksOpen(false)}
     />
   );
 }

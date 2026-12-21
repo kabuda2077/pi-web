@@ -1,8 +1,8 @@
 //! WebView2 native ProcessFailed recovery on Windows.
 //!
 //! If the Edge WebView2 renderer process crashes unexpectedly, reloads the page
-//! automatically once (with a 10-second crash-loop guard so a persistent crash
-//! does not spin forever).
+//! via native `ICoreWebView2::Reload()` (never JS `eval`, which cannot run in a
+//! crashed renderer), guarded by a 10-second crash-loop window.
 
 #[cfg(windows)]
 pub fn attach_process_failed_recovery(
@@ -18,18 +18,20 @@ pub fn attach_process_failed_recovery(
 
     let last_crash: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
     let win_handle = window.clone();
+    let attach_log = log.clone();
 
-    let _ = window.with_webview(move |webview| unsafe {
+    if let Err(err) = window.with_webview(move |webview| unsafe {
         let controller = webview.controller();
         let Ok(core) = controller.CoreWebView2() else {
+            attach_log.write_line("WebView2 ProcessFailed hook skipped: CoreWebView2 unavailable");
             return;
         };
-        let log_clone = log.clone();
+        let log_clone = attach_log.clone();
         let last_crash_clone = last_crash.clone();
         let win_clone = win_handle.clone();
 
         let handler = ProcessFailedEventHandler::create(Box::new(
-            move |_sender: Option<ICoreWebView2>,
+            move |sender: Option<ICoreWebView2>,
                   args: Option<ICoreWebView2ProcessFailedEventArgs>| {
                 let kind = args
                     .and_then(|a| {
@@ -50,14 +52,26 @@ pub fn attach_process_failed_recovery(
                 };
 
                 if should_reload {
-                    let _ = win_clone.eval("window.location.reload()");
+                    let reloaded = sender
+                        .as_ref()
+                        .map(|webview2| webview2.Reload().is_ok())
+                        .unwrap_or(false);
+                    if !reloaded {
+                        if let Err(err) = win_clone.reload() {
+                            log_clone.write_line(&format!("WebView2 reload fallback failed: {err}"));
+                        }
+                    }
                 }
                 Ok(())
             },
         ));
         let mut token = 0i64;
-        let _ = core.add_ProcessFailed(&handler, &mut token);
-    });
+        if let Err(err) = core.add_ProcessFailed(&handler, &mut token) {
+            attach_log.write_line(&format!("WebView2 add_ProcessFailed failed: {err}"));
+        }
+    }) {
+        log.write_line(&format!("WebView2 with_webview failed: {err}"));
+    }
 }
 
 #[cfg(not(windows))]

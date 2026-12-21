@@ -129,24 +129,15 @@ try {
     assert.equal(releaseRes.status, 200);
   });
 
-  await check("Pinned projects API persists to isolated desktop config.json", async () => {
-    const addRes = await fetch(`${origin}/api/desktop/projects`, {
+  await check("Native /api/cwd/validate allows a selected project directory without desktop overrides", async () => {
+    const valRes = await fetch(`${origin}/api/cwd/validate`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ path: sampleProject }),
+      body: JSON.stringify({ cwd: sampleProject }),
     });
-    assert.equal(addRes.status, 200);
-    const added = await addRes.json();
-    assert.equal(added.projects.length, 1);
-
-    const delRes = await fetch(`${origin}/api/desktop/projects`, {
-      method: "DELETE",
-      headers,
-      body: JSON.stringify({ path: sampleProject }),
-    });
-    assert.equal(delRes.status, 200);
-    const deleted = await delRes.json();
-    assert.equal(deleted.projects.length, 0);
+    assert.equal(valRes.status, 200);
+    const validated = await valRes.json();
+    assert.ok(validated.projectKey && validated.projectRoot);
   });
 
   await check("Model import defaults API persists cleanly without touching models.json", async () => {

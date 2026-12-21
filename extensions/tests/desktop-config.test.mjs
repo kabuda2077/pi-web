@@ -10,6 +10,7 @@ const {
   getDesktopConfigPath,
   getDesktopDataDir,
   readDesktopConfig,
+  readDesktopConfigStrict,
   updateDesktopConfig,
 } = await jiti.import("../lib/desktop-config.ts");
 
@@ -21,7 +22,6 @@ test("readDesktopConfig returns clean defaults when missing", () => {
       version: 1,
       tempChats: { root: null, cwds: [] },
       modelImportContextWindows: {},
-      pinnedProjects: [],
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -36,7 +36,6 @@ test("updateDesktopConfig persists atomically and ignores invalid entries on rea
       cfg.tempChats.root = sampleRoot;
       cfg.tempChats.cwds.push(path.join(sampleRoot, "chat-1"));
       cfg.modelImportContextWindows.openai = 128000;
-      cfg.pinnedProjects.push(path.resolve(dir, "proj-a"));
       save();
     }, dir);
 
@@ -44,23 +43,22 @@ test("updateDesktopConfig persists atomically and ignores invalid entries on rea
     assert.equal(loaded.tempChats.root, sampleRoot);
     assert.deepEqual(loaded.tempChats.cwds, [path.join(sampleRoot, "chat-1")]);
     assert.equal(loaded.modelImportContextWindows.openai, 128000);
-    assert.deepEqual(loaded.pinnedProjects, [path.resolve(dir, "proj-a")]);
 
-    // Corrupt values are safely filtered without crashing.
+    // Corrupt values and retired legacy fields are safely ignored without crashing.
     fs.writeFileSync(
       getDesktopConfigPath(dir),
       JSON.stringify({
         version: 1,
         tempChats: { root: "relative/bad", cwds: ["relative", sampleRoot] },
         modelImportContextWindows: { good: 64000, bad: -1, float: 1.5 },
-        pinnedProjects: [sampleRoot, sampleRoot, "not-abs"],
+        pinnedProjects: [sampleRoot, "not-abs"],
       }),
     );
     const sanitized = readDesktopConfig(dir);
     assert.equal(sanitized.tempChats.root, null);
     assert.deepEqual(sanitized.tempChats.cwds, [sampleRoot]);
     assert.deepEqual(sanitized.modelImportContextWindows, { good: 64000 });
-    assert.deepEqual(sanitized.pinnedProjects, [sampleRoot]);
+    assert.equal("pinnedProjects" in sanitized, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -69,4 +67,27 @@ test("updateDesktopConfig persists atomically and ignores invalid entries on rea
 test("getDesktopDataDir respects PI_DESKTOP_DATA_DIR override", () => {
   const custom = path.join(os.tmpdir(), "pi-desktop-override");
   assert.equal(getDesktopDataDir({ PI_DESKTOP_DATA_DIR: custom }), path.resolve(custom));
+});
+
+test("updateDesktopConfig backs up corrupt config.json before writing fresh state", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-desktop-corrupt-"));
+  try {
+    const configPath = getDesktopConfigPath(dir);
+    fs.writeFileSync(configPath, "{ not valid json", "utf8");
+
+    assert.throws(() => readDesktopConfigStrict(dir), /invalid JSON/);
+
+    await updateDesktopConfig((cfg, save) => {
+      cfg.modelImportContextWindows.openai = 64000;
+      save();
+    }, dir);
+
+    const files = fs.readdirSync(dir);
+    const backup = files.find((name) => name.startsWith("config.json.corrupt-"));
+    assert.ok(backup, "expected corrupt config.json backup file");
+    assert.equal(fs.readFileSync(path.join(dir, backup), "utf8"), "{ not valid json");
+    assert.deepEqual(readDesktopConfigStrict(dir).modelImportContextWindows, { openai: 64000 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

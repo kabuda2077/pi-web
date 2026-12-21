@@ -98,6 +98,15 @@ pub fn resolve_reveal_target(path: &Path) -> Option<RevealTarget> {
     None
 }
 
+/// Truncates a string to at most `max_chars` Unicode scalar values without ever
+/// slicing inside a multi-byte UTF-8 sequence.
+pub fn truncate_for_log(input: &str, max_chars: usize) -> &str {
+    match input.char_indices().nth(max_chars) {
+        Some((idx, _)) => &input[..idx],
+        None => input,
+    }
+}
+
 pub fn reveal_in_explorer(raw: &str) -> bool {
     let Some(valid) = validate_local_file_path(raw) else {
         return false;
@@ -106,10 +115,11 @@ pub fn reveal_in_explorer(raw: &str) -> bool {
         return false;
     };
     match target {
-        RevealTarget::SelectFile(file) => {
-            let arg = format!("/select,{}", file.display());
-            std::process::Command::new("explorer.exe").arg(arg).spawn().is_ok()
-        }
+        RevealTarget::SelectFile(file) => std::process::Command::new("explorer.exe")
+            .arg("/select,")
+            .arg(&file)
+            .spawn()
+            .is_ok(),
         RevealTarget::OpenFolder(dir) => open_folder(&dir),
     }
 }
@@ -131,7 +141,7 @@ pub fn open_external(raw: &str) -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
     let safe = allowed_external_url(raw)
-        .ok_or_else(|| format!("blocked external URL scheme: {}", &raw[..raw.len().min(120)]))?;
+        .ok_or_else(|| format!("blocked external URL scheme: {}", truncate_for_log(raw, 120)))?;
     let wide = |s: &str| -> Vec<u16> {
         OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
     };
@@ -207,5 +217,17 @@ mod tests {
         assert!(restorable_path("http://127.0.0.1:30171/login", origin).is_none());
         assert!(restorable_path("http://127.0.0.1:30171/api/sessions", origin).is_none());
         assert!(restorable_path("https://example.com/", origin).is_none());
+    }
+
+    #[test]
+    fn truncate_for_log_handles_multibyte_utf8_safely() {
+        let long_cjk = format!("D:\\项目\\{}", "测试路径文件夹".repeat(40));
+        let truncated = truncate_for_log(&long_cjk, 20);
+        assert_eq!(truncated.chars().count(), 20);
+        assert!(long_cjk.starts_with(truncated));
+
+        let with_emoji = "file:///C:/🎉🎊🎈/中文目录/file.txt";
+        assert_eq!(truncate_for_log(with_emoji, 12).chars().count(), 12);
+        assert_eq!(truncate_for_log("short", 100), "short");
     }
 }

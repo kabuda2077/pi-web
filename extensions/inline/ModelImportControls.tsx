@@ -59,8 +59,12 @@ export function ModelImportControls<P extends ProviderLike>({
             setAppliedCount(0);
             const trimmed = e.target.value.trim();
             const next = { ...provider };
-            if (trimmed) next[IMPORT_CONTEXT_KEY] = trimmed;
-            else delete next[IMPORT_CONTEXT_KEY];
+            if (!trimmed) {
+              delete next[IMPORT_CONTEXT_KEY];
+            } else {
+              const numeric = parseImportContextWindow(trimmed);
+              next[IMPORT_CONTEXT_KEY] = numeric !== undefined && String(numeric) === trimmed ? numeric : trimmed;
+            }
             onChange(next);
           }}
         />
