@@ -11,6 +11,7 @@
     "app/settings.css"
   ],
   "allowedUpstreamFiles": {
+    "AGENTS.md": "Top-of-file pointer to extensions/README.md",
     "README.md": "Pi Desktop primary README (Chinese); English version at docs/README.en.md",
     "app/layout.tsx": "Load desktop stylesheet after upstream styles",
     "app/page.tsx": "Wrap AppShell in DesktopFrame provider",
@@ -24,6 +25,11 @@
     "next.config.ts": "Enable standalone output for bundled desktop runtime",
     "eslint.config.mjs": "Ignore Rust target/build artifacts"
   },
+  "allowedDeletedUpstreamFiles": {
+    "docs/README.ja.md": "Replaced by Pi Desktop zh-CN/en README pair",
+    "docs/README.ru.md": "Replaced by Pi Desktop zh-CN/en README pair",
+    "docs/README.zh-CN.md": "Replaced by Pi Desktop zh-CN/en README pair"
+  },
   "watchedContracts": [
     "next.config.ts",
     "bin/pi-web.js",
@@ -31,6 +37,9 @@
     "bin/run-records.js",
     "app/layout.tsx",
     "app/page.tsx",
+    "app/globals.css",
+    "app/sidebar.css",
+    "app/settings.css",
     "app/api/agent/running/route.ts",
     "app/api/agent/debug/route.ts",
     "lib/browser-notifications.ts"
@@ -43,5 +52,12 @@
     ".github/workflows/desktop-",
     "docs/desktop/",
     "docs/README.en.md"
-  ]
+  ],
+  "mergePolicy": {
+    "policyDoc": "extensions/README.md",
+    "alwaysKeepOurs": [
+      "README.md"
+    ],
+    "warnHunkThreshold": 10
+  }
 }

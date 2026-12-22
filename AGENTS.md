@@ -1,3 +1,5 @@
+> **Pi Desktop Repository Notice**: This is the Windows desktop derivative of `agegr/pi-web`. Before making desktop changes or following upstream releases, read and follow [extensions/README.md](extensions/README.md).
+
 # Pi Web - Development Notes
 
 ## Quick Start
