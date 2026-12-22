@@ -1,6 +1,6 @@
 {
   "upstreamRepo": "agegr/pi-web",
-  "upstreamTag": "v0.22.0",
+  "upstreamTag": "v0.23.0",
   "forbiddenUpstreamPrefixes": [
     "lib/",
     "hooks/",

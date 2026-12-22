@@ -162,7 +162,9 @@ function stageServer({ skipBuild }) {
     path.join(serverDir, "scripts", "desktop", "server-launcher.mjs"),
   );
   fs.cpSync(path.join(nextDir, "static"), path.join(serverDir, ".next", "static"), { recursive: true });
-  fs.rmSync(path.join(serverDir, ".next", "server", "route-cache"), { recursive: true, force: true });
+  for (const nonRuntime of ["cache", "dev", "diagnostics", "types", "trace", "lock", path.join("server", "route-cache")]) {
+    fs.rmSync(path.join(serverDir, ".next", nonRuntime), { recursive: true, force: true });
+  }
 
   const { dependencies } = readJson(path.join(repoDir, "package.json"));
   const piPackages = Object.keys(dependencies).filter((name) => name.startsWith("@earendil-works/"));

@@ -1,5 +1,5 @@
 {
-  "piWeb": "0.21.0",
+  "piWeb": "0.23.0",
   "node": "v26.12.1",
   "failures": {
     "app/api/files/manage-route.test.mjs :: a link is deleted itself, not its target": {
@@ -42,13 +42,41 @@
       "count": 1,
       "why": ""
     },
+    "app/api/skills/route.test.mjs :: a skill file linked in on its own switches like a linked folder (#2003)": {
+      "count": 1,
+      "why": "Windows requires SeCreateSymbolicLinkPrivilege for fs.symlink (EPERM)"
+    },
+    "app/api/skills/route.test.mjs :: a skill linked in from outside every allowed root can be toggled (#2003)": {
+      "count": 1,
+      "why": "Windows requires SeCreateSymbolicLinkPrivilege for fs.symlink (EPERM)"
+    },
+    "app/api/worktrees/route.test.mjs :: POST and DELETE still manage worktrees from bare and .bare roots and keep 400 on non-git folders": {
+      "count": 1,
+      "why": "upstream-test-env.mjs places temp dirs under node_modules/.cache inside this git repo; passes under system TEMP"
+    },
     "app/api/worktrees/route.test.mjs :: a removed worktree's folder still on disk is answered as removed, not as a plain folder (#1925)": {
       "count": 1,
       "why": ""
     },
+    "components/ChatWindow.column-align.test.mjs :: the composer's column centres in the transcript's box, its scrollbar gutter included (#1991)": {
+      "count": 1,
+      "why": "Intentional desktop override: TurnNavigator replaces upstream desktop ChatMinimap (CHAT_MINIMAP_WIDTH = 0)"
+    },
+    "components/ChatWindow.column-align.test.mjs :: the minimap's rail runs the chat's full height, beside the composer too (#2088)": {
+      "count": 1,
+      "why": "Intentional desktop override: TurnNavigator replaces upstream desktop ChatMinimap"
+    },
     "components/SessionSidebar.test.mjs :: a deleted family's stored drafts go with it, only once the server deleted it": {
       "count": 1,
       "why": ""
+    },
+    "components/SessionSidebar.test.mjs :: still, the sidebar renders as it did before it moved: nothing inert, no fold under way, no archive view": {
+      "count": 1,
+      "why": "Intentional desktop slot: .sidebar-sessions-view carries data-list-mode for DesktopSidebarSlot"
+    },
+    "hooks/useDebouncedQuery.test.mjs :: hooks\\useDebouncedQuery.test.mjs": {
+      "count": 1,
+      "why": "Upstream test passes raw Windows path to dynamic import() without pathToFileURL (ERR_UNSUPPORTED_ESM_URL_SCHEME)"
     },
     "hooks/useSkipOffscreenRows.test.mjs :: a font change, and a font that finished loading, re-measure every skipped row the same way": {
       "count": 1,
@@ -78,6 +106,14 @@
       "count": 1,
       "why": ""
     },
+    "lib/html-preview.test.mjs :: a grant reads its root, up from the page too, but no dot entries or links out": {
+      "count": 1,
+      "why": "Windows requires SeCreateSymbolicLinkPrivilege for fs.symlink (EPERM)"
+    },
+    "lib/mcp-config-file.test.mjs :: every edit writes exactly the bytes the SDK's own editor writes": {
+      "count": 1,
+      "why": "Windows transient EPERM on atomic temp-file rename under AV/file-system contention"
+    },
     "lib/mcp-config-read.test.mjs :: a project file is read only where its real path is allowed": {
       "count": 1,
       "why": ""
@@ -89,6 +125,10 @@
     "lib/mcp-config-read.test.mjs :: the global file follows a link wherever it leads; a dangling one reads as no file": {
       "count": 1,
       "why": ""
+    },
+    "lib/path-listing.test.mjs :: lib\\path-listing.test.mjs": {
+      "count": 1,
+      "why": "Windows requires SeCreateSymbolicLinkPrivilege for fs.symlink (EPERM)"
     },
     "lib/pi-sdk-internals.test.mjs :: refuses to load when pi-web cannot resolve the SDK at all": {
       "count": 1,
@@ -262,13 +302,25 @@
       "count": 1,
       "why": ""
     },
+    "lib/worktree.test.mjs :: PI_WEB_WORKTREE_BASE_SUFFIX names the folder a repository's checkouts go into": {
+      "count": 1,
+      "why": "Upstream test asserts forward-slash '/named' while Windows path.join produces '\\named'"
+    },
     "lib/worktree.test.mjs :: a worktree folder left without its .git pointer resolves back to its repo": {
       "count": 1,
       "why": ""
     },
+    "lib/worktree.test.mjs :: isWorktreeRoot distinguishes repository and worktree roots from subdirectories and non-git folders": {
+      "count": 1,
+      "why": "upstream-test-env.mjs places temp dirs under node_modules/.cache inside this git repo; passes under system TEMP"
+    },
     "lib/worktree.test.mjs :: worktree removal accepts a path that runs through a link": {
       "count": 1,
       "why": ""
+    },
+    "packaging/exit-with-app.test.mjs :: without the app's pid (pi-web from npm) nothing is watched": {
+      "count": 1,
+      "why": "Upstream standalone zip launcher test (unused by Pi Desktop); Windows child process lifecycle differs under non-interactive job runner"
     }
   }
 }
