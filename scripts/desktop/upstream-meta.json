@@ -11,6 +11,7 @@
     "app/settings.css"
   ],
   "allowedUpstreamFiles": {
+    "README.md": "Pi Desktop primary README (Chinese); English version at docs/README.en.md",
     "app/layout.tsx": "Load desktop stylesheet after upstream styles",
     "app/page.tsx": "Wrap AppShell in DesktopFrame provider",
     "components/AppShell.tsx": "Register app bridge, render Tasks overlay, mask quick-chat window title",
@@ -39,6 +40,8 @@
     "extensions/",
     "app/api/desktop/",
     "scripts/desktop/",
-    ".github/workflows/desktop-"
+    ".github/workflows/desktop-",
+    "docs/desktop/",
+    "docs/README.en.md"
   ]
 }

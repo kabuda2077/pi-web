@@ -1,174 +1,119 @@
-# Pi Web
+# Pi Desktop
 
-[中文文档](./docs/README.zh-CN.md) | [日本語](./docs/README.ja.md) | [Русский](./docs/README.ru.md)
+简体中文 | [English](./docs/README.en.md)
 
-Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi). Pi Web uses the same local configuration and session files as pi, so you can browse and resume conversations, run agent turns, configure models and resources, and inspect project files from a browser.
+基于 [agegr/pi-web](https://github.com/agegr/pi-web)（当前同步至 `v0.22.0` / `pi 1.9.0`）构建的 **Windows 原生桌面客户端**（Tauri v2 + WebView2）。开箱即用，无需本机预装 Node.js，与 [pi](https://github.com/earendil-works/pi) CLI 和 `pi-web` 完全共享 `~/.pi/agent/` 数据。
 
-**[Try the interactive demo →](https://agegr.github.io/pi-web/)** The real Pi Web UI runs entirely in your browser, with sample sessions, files and models. There is nothing to install; replies are pre-written and no model is called.
+![Pi Desktop 主工作区与左侧对话轮次导航](./docs/desktop/workspace-overview.png)
 
-![Pi Web displaying a pi session with structured Markdown, tool calls, and project navigation](https://raw.githubusercontent.com/agegr/pi-web/main/docs/screenshot2.png)
+## 对比原版 `pi-web` 的特点
 
-## Features
+### 1. 融合式桌面工作区与对话轮次导航
 
-- **Session workspace**: browse, resume, rename, export, and delete conversations grouped by project, with running state, context usage, cost, and compaction details.
-- **Two ways to branch**: **New session** creates an independent session file from an earlier message; **Edit from here** creates a branch inside the current session.
-- **Reference another session**: type `#` in the composer, choose a conversation, and include its bounded transcript as historical context in your message.
-- **Project file tools**: browse and upload files, inspect Git diffs, and preview source, Markdown, images, audio, PDFs, and DOCX files with automatic refresh.
-- **Git worktrees**: switch checkouts from the sidebar while keeping sessions from the same repository grouped together.
-- **Web-based configuration**: manage provider login and API keys, models, model tests, plugin packages, and skills without leaving Pi Web.
-- **English, Simplified Chinese, Traditional Chinese, and Korean UI**: Pi Web follows the browser language initially. Change it under Settings → General → Language.
+如上图所示，桌面端对高频工作流做了原生化整合：
 
-## Quick Start
+- **融合单侧边栏（对话 + 项目）**：在原有项目树上方新增独立的**对话（Chats）**分区，支持一键发起不绑定业务仓库的临时对话；每次新建自动分配隔离的子目录，完整复用原版置顶、重命名、归档与右键菜单。
+- **无边框原生窗口**：将最小化、最大化/还原、关闭按钮融入 36px 顶栏，支持窗口拖拽、双击最大化与 `F11` 全屏。
+- **左侧对话轮次导航（TurnNavigator）**：替代原版右侧滚动缩略条，在对话左侧显示轮次轨道；长对话（超过 8 轮）自动按天折叠分组，悬停即可预览问答摘要与时间戳并点击直达。
 
-Pi Web requires Node.js 22.19.0 or newer. Check your version with `node --version`, then run:
+### 2. 全局任务中心（Tasks）
 
-```bash
-npx @agegr/pi-web@latest
-```
+![全局任务中心视图](./docs/desktop/tasks-view.png)
 
-The CLI opens a browser after the server is ready. If it does not, open [http://127.0.0.1:30141](http://127.0.0.1:30141). Pi Web listens only on `127.0.0.1` by default.
+点击侧边栏顶部任务入口即可打开跨项目、跨快速对话的**任务视图**，自动按**等待回复 / 运行中 / 最近更新**归类，侧边栏顶部同步显示活跃状态点，点击直达对应会话，按 `Esc` 返回当前工作区。
 
-If no model provider is configured yet, open the **Models** panel to sign in or add an API key.
+### 3. 本地文件联动与安全边界
 
-To install the `pi-web` command globally:
+![文件预览栏资源管理器定位与对话文件链接右键菜单](./docs/desktop/file-actions.png)
 
-```bash
-npm install -g @agegr/pi-web@latest
-pi-web
-```
+- **资源管理器直达**：文件预览栏新增**在资源管理器中显示**按钮；对话中的本地文件链接支持桌面右键菜单（打开、在资源管理器中显示、复制路径、复制选中文本）。
+- **本地安全约束**：外链仅放行 `http:` / `https:` / `mailto:`；文件定位仅接受本地盘符路径并拒绝 UNC 路径（`\\host\share`），避免 LLM 输出意外触发 Windows SMB/NTLM 认证。
 
-Commands:
+### 4. 宽屏双栏设置与签名应用内更新
 
-```bash
-pi-web version          # print the installed version
-pi-web status           # list running servers
-pi-web stop [--port N]  # stop a running server
-pi-web open [--port N]  # open a running server in the browser
-pi-web update [--check] # update a global npm install
-```
+![宽屏双栏设置、独立对话目录与应用内更新](./docs/desktop/settings-general.png)
 
-To update, run `pi-web stop`, then `pi-web update` (or run the same install command again). To uninstall, run `npm uninstall -g @agegr/pi-web`.
+- **宽屏双栏布局**：以纯 CSS 优化「设置 › 常规」的宽屏双栏排布，并支持自定义快速对话存放目录。
+- **签名应用内自动更新**：基于 `tauri-plugin-updater` 与 GitHub Releases 签名清单，支持侧边栏新版本提示（可 7 天静默并撤销）及设置底部手动检查、下载进度展示、校验安装与自动重启，并自动复用 `~/.pi/agent/settings.json` 中的 `httpProxy`。
 
-## Configuration
+### 5. 模型批量导入与元数据补全
 
-For port and hostname, command-line options override the corresponding environment variables. Either `--no-open` or `PI_WEB_NO_OPEN=1` disables automatic browser opening. Run `pi-web --help` (or `-h`) to print startup options and exit without starting the server. Unknown options exit with an error.
+![Provider 详情页模型导入默认上下文窗口配置](./docs/desktop/models-import.png)
 
-| Option or environment variable | Purpose | Default |
-| --- | --- | --- |
-| `--help`, `-h` | Print startup options and exit | — |
-| `--port <port>`, `-p <port>`, or `PORT` | Server port | `30141` |
-| `--hostname <host>`, `-H <host>`, or `PI_WEB_HOSTNAME` | Bind hostname | `127.0.0.1` |
-| `--no-open` or `PI_WEB_NO_OPEN=1` | Do not open a browser automatically | Browser opens |
-| `PI_WEB_APP_NAME` | PWA manifest `name` and `short_name`; surrounding whitespace is trimmed, empty values use the default | `Pi Web` |
-| `PI_WEB_SKIP_VERSION_CHECK=1` | Disable Pi Web update checks | Unset |
-| `PI_WEB_ALLOWED_HOSTS` | Additional exact proxy or custom hostnames, comma-separated | Unset |
-| `PI_WEB_FRAME_ANCESTORS` | Other origins allowed to embed Pi Web in an iframe, comma-separated CSP sources such as `https://portal.example` or `http://localhost:*` | Same origin only |
-| `PI_WEB_PASSWORD` | Enable browser password login; API clients may use Basic Auth with username `pi` | Authentication disabled |
-| `PI_WEB_IDLE_TIMEOUT_MS` | Session idle timeout in milliseconds, up to `2147483647`; `0` disables idle shutdown; invalid or out-of-range values use the default | `600000` (10 min) |
-| `PI_WEB_SHUTDOWN_DEADLINE_MS` | How long extensions get to handle `session_shutdown` before a closing session is disposed anyway, in milliseconds up to `2147483647`; `0`, invalid or out-of-range values use the default | `5000` (5 s) |
-| `PI_CODEMODE_MAX_WORKERS` | pi's limit on codemode scripts running at once, shared by every session and subagent in the server; pi's own default is `2`, and pi-web sets `8` when the variable is unset or empty. Each script may use up to 256 MB | `8` |
+在「设置 › 模型」的自定义 Provider 详情中，可预设**导入模型默认上下文窗口**并一键**应用到全部**；批量导入模型时自动查询 `models.dev` 目录补全上下文窗口、定价等元数据。
 
-Set `PI_WEB_APP_NAME` before starting the server (for example, `PI_WEB_APP_NAME='Work Pi' pi-web`). After changing it, restart the server to serve the new manifest; no rebuild is required. Updates to the name of an already installed PWA are managed by the browser and are not guaranteed to appear immediately. This does not change the page title or icons.
+### 6. Windows 原生运行时保障
 
-For example:
+- **零依赖安装**：内置 Next.js standalone 产物与固定版本 Node.js 22 LTS（含 `npm` / `npx`，支持正常安装 pi 插件），单文件 Windows NSIS 安装包（约 52 MiB）。
+- **无孤儿进程托管**：使用 Win32 Job Object（`KILL_ON_JOB_CLOSE`）托管 Node sidecar、Next.js、PTY 终端与 MCP 子进程树；即使异常崩溃或被任务管理器强杀，内核也会立即清理全部子进程。
+- **系统托盘与空闲内存回收**：关闭窗口自动最小化到托盘；退出或重启服务前检测活跃任务与终端并弹出原生确认框；隐藏至托盘且连续空闲 2 分钟无活跃任务时自动释放 WebView2 进程回收内存，再次唤起自动恢复上次页面。
+- **原生通知与崩溃自愈**：接管 Web `Notification` 到 Windows 原生 Toast 通知（点击通知自动聚焦主窗口）；支持单实例保护、窗口尺寸位置记忆，以及 WebView2 `ProcessFailed` 渲染进程崩溃自动重载恢复。
+- **数据互通且配置零污染**：与 `pi` CLI / `pi-web` 共享 `~/.pi/agent/`（会话、模型、凭证、插件与 Skills）；桌面专属配置、日志与 WebView2 缓存统一存放在 `%APPDATA%\pi-desktop\`（支持 `PI_DESKTOP_DATA_DIR` 覆盖），不向 `~/.pi/agent/` 写入非原版字段。
 
-```bash
-pi-web --help
-pi-web -p 8080 -H 0.0.0.0 --no-open
-```
+## 完整继承原版 `pi-web` 能力
 
-### Remote Access
+Pi Desktop 完整保留原版 `pi-web` 的所有核心功能：会话浏览与树状分支、历史会话 `#` 引用、多格式文件预览与 Git Diff、Git Worktree 切换、集成终端、MCP 与 Code Mode、子代理、Skills / 插件管理以及扩展 Web Cards。
 
-Binding to a non-loopback address exposes an agent that can execute high-privilege actions. On a trusted LAN, require a long random password:
+> 如需以命令行、Docker 或局域网远程访问方式运行服务端，请参见上游仓库 [agegr/pi-web](https://github.com/agegr/pi-web)。
 
-```bash
-PI_WEB_PASSWORD='a-long-random-password' pi-web --hostname 0.0.0.0
-```
+## 下载与安装
 
-Password authentication does not encrypt the connection. Do not expose Pi Web over plain HTTP to the internet; use HTTPS through a trusted reverse proxy or a trusted VPN. If a reverse proxy sends an external hostname, add that exact name to `PI_WEB_ALLOWED_HOSTS`. This allow-list does not change the address Pi Web binds to.
+1. 前往 [GitHub Releases](https://github.com/kabuda2077/pi-web/releases/latest) 下载最新的 Windows 安装包（`Pi Desktop_*_x64-setup.exe`）。
+2. 双击安装（当前用户目录，无需管理员权限），启动后即可使用。
+3. 首次使用若未配置模型，可在左下角进入 **模型** 面板完成 Provider 登录或填入 API Key。
 
-With many chats, terminals or file previews active at once, plain HTTP limits the browser to six connections and requests start to wait; see [Serving Pi Web over HTTP/2](./docs/http2.md).
+**运行说明**
 
-### Docker
+- **系统要求**：Windows 10 / 11 (x64)，需 WebView2 Runtime（Windows 11 默认内置）。
+- **端口隔离**：桌面端默认监听 `127.0.0.1:30171`（开发模式为 `30172`），不与独立运行的 `pi-web`（`30141`）冲突。
+- **数据目录**：共享数据位于 `~/.pi/agent/`（可通过 `PI_CODING_AGENT_DIR` 指定）；桌面配置与滚动日志位于 `%APPDATA%\pi-desktop\`（可通过托盘菜单直接打开日志目录）。
+- **界面语言**：跟随系统或浏览器语言，可在「设置 › 常规 › 语言」切换（桌面扩展已内置简体中文、繁体中文与英文）。
 
-Each release publishes an image to `ghcr.io/agegr/pi-web`. See [Running Pi Web in Docker](./docs/docker.md) for it, the Compose example and which volumes to keep.
+## 源码构建与开发
 
-### HTTP Proxy
+### 环境要求
 
-Server-side model and API requests honor the standard `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` environment variables.
+- Windows 10 / 11 (x64)
+- Node.js >= 22.19.0
+- Rust >= 1.85.0（`cargo` / MSVC 工具链）
 
-On macOS or Linux:
-
-```bash
-HTTP_PROXY=http://127.0.0.1:7890 \
-HTTPS_PROXY=http://127.0.0.1:7890 \
-NO_PROXY=localhost,127.0.0.1 \
-npx @agegr/pi-web@latest
-```
-
-On Windows PowerShell:
+### 常用命令
 
 ```powershell
-$env:HTTP_PROXY = "http://127.0.0.1:7890"
-$env:HTTPS_PROXY = "http://127.0.0.1:7890"
-$env:NO_PROXY = "localhost,127.0.0.1"
-npx @agegr/pi-web@latest
-```
+# 安装依赖
+npm ci
 
-## Notes
-
-- **Agent data**: Pi Web reads pi data from `~/.pi/agent` by default, including session files under `sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`. Set `PI_CODING_AGENT_DIR` to use another pi agent directory.
-- **Filesystem access**: Pi Web must be able to read the agent data directory and the working directories recorded by its sessions. Run Pi Web in the same filesystem environment as pi when sharing existing sessions.
-- **Shared configuration**: the Models panel uses pi's model, settings, and credential storage, so changes are visible to both interfaces. An open session applies a saved edit of its model when you select the model again.
-- **File access boundary**: the file browser is limited to working directories selected in Pi Web and project or session roots it already knows about; it is not a general filesystem browser.
-- **Git worktrees**: see [Worktrees in Pi Web](./docs/worktrees.md) for switcher visibility, worktree creation, and removal behavior.
-- **Web cards for extensions**: a pi extension can draw its tool calls and commands as cards in the chat or a side tab, and keeps its TUI in the pi CLI. Try the two examples, then start a new session; it tells you what to run:
-
-  ```bash
-  pi install npm:@agegr/pi-ask-user
-  pi install npm:@agegr/pi-tic-tac-toe
-  ```
-
-  `/ask-user-demo` has the agent ask you multiple-choice questions in a card; `/tic-tac-toe` opens a board you play against the agent. Writing your own: [Integration Hooks](./docs/integrations.md#web-cards-for-extension-tools-and-commands).
-- **pi plugins**: plugins written for the pi CLI work as they are. How to install them, where they show up, and what differs from the terminal: [Using pi Plugins in Pi Web](./docs/extensions.md).
-- **Integration hooks**: apps that embed Pi Web can replace the session row's context menu, and server-side pi extensions can keep a session from idle shutdown; see [Integration Hooks](./docs/integrations.md).
-
-## Development
-
-```bash
-npm install
+# 启动前端开发服务（http://127.0.0.1:30141）
 npm run dev
+
+# 类型检查、代码规范、扩展单测、上游边界守卫与 Rust 测试
+.\node_modules\.bin\tsc.cmd --noEmit
+.\node_modules\.bin\eslint.cmd extensions/ app/api/desktop/ scripts/desktop/
+node --experimental-strip-types --test "extensions/tests/*.test.mjs"
+node scripts/desktop/upstream-drift.mjs
+(cd src-tauri; cargo test)
+
+# 打包 Windows NSIS 安装包并执行运行时冒烟验证
+node scripts/desktop/build.mjs
+node scripts/desktop/verify.mjs
 ```
 
-The development server runs at [http://127.0.0.1:30141](http://127.0.0.1:30141). Run the common checks with:
+### 低侵入架构与跟进上游
 
-```bash
-npm test
-node_modules/.bin/tsc --noEmit
-npm run lint
-```
-
-Do not run `next build` or `npm run build` during normal development. It writes to `.next/` and can interfere with the development server; leave builds for release work.
-
-Before starting on a feature, read [Contributing](./CONTRIBUTING.md) for what is in scope and the pull request checklist.
-
-Contributor guides: [Internationalization](./docs/i18n.md) and [Release process](./docs/release.md).
-
-## Repository Layout
+所有桌面端代码与扩展均隔离在独立目录中，通过 [upstream-drift.mjs](./scripts/desktop/upstream-drift.mjs) 严控上游边界（仅在少量上游文件中保留最小接入钩子，禁止直接修改 `lib/`、`hooks/`、`bin/` 等核心目录），以便通过 `git merge` 平滑跟进 `agegr/pi-web` 新版本：
 
 ```text
-app/             Next.js UI and API routes
-components/      React UI components
-hooks/           Client state and interaction hooks
-lib/             Session, agent, model, file, Git, and security logic
-public/          Static assets and PWA files
-bin/             npm CLI entrypoint and launch option parsing
-docs/            Focused user and contributor guides
-demo/            Static browser demo published to GitHub Pages (see demo/README.md)
+src-tauri/         Tauri v2 / Rust 原生宿主（窗口、托盘、Job Object、通知、自动更新、安全策略）
+extensions/        桌面 UI 扩展（侧边栏、任务视图、轮次导航、窗口控制、文件操作、模型导入、样式与 i18n）
+app/api/desktop/   桌面专属 Next.js API 路由
+scripts/desktop/   独立运行时打包、上游边界检查、上游合并预演与冒烟验证脚本
+docs/desktop/      桌面端展示截图
 ```
 
-See [AGENTS.md](./AGENTS.md) for the architecture notes, API routes and topic notes.
+更多架构细则与上游同步流程见 [extensions/README.md](./extensions/README.md)。
 
-## License
+## 致谢与协议
 
-[MIT](./LICENSE)
+- 上游 Web UI：[agegr/pi-web](https://github.com/agegr/pi-web)
+- 核心 Coding Agent：[earendil-works/pi](https://github.com/earendil-works/pi)
+- 许可证：[MIT](./LICENSE)
