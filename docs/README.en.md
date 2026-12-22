@@ -115,4 +115,5 @@ See [extensions/README.md](../extensions/README.md) for architecture details and
 
 - Upstream Web UI: [agegr/pi-web](https://github.com/agegr/pi-web)
 - Coding Agent: [earendil-works/pi](https://github.com/earendil-works/pi)
+- UI inspiration: [abcwyc/pi-agent-desktop](https://github.com/abcwyc/pi-agent-desktop) (TurnNavigator and Tasks view)
 - License: [MIT](../LICENSE)

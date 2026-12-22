@@ -116,4 +116,5 @@ docs/desktop/      桌面端展示截图
 
 - 上游 Web UI：[agegr/pi-web](https://github.com/agegr/pi-web)
 - 核心 Coding Agent：[earendil-works/pi](https://github.com/earendil-works/pi)
+- 交互灵感参考：[abcwyc/pi-agent-desktop](https://github.com/abcwyc/pi-agent-desktop)（对话轮次导航与任务视图设计）
 - 许可证：[MIT](./LICENSE)
