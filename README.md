@@ -2,7 +2,7 @@
 
 简体中文 | [English](./docs/README.en.md)
 
-基于 [agegr/pi-web](https://github.com/agegr/pi-web)（当前同步至 `v0.22.0` / `pi 1.9.0`）构建的 **Windows 原生桌面客户端**（Tauri v2 + WebView2）。开箱即用，无需本机预装 Node.js，与 [pi](https://github.com/earendil-works/pi) CLI 和 `pi-web` 完全共享 `~/.pi/agent/` 数据。
+基于 [agegr/pi-web](https://github.com/agegr/pi-web) 构建的 **Windows 原生桌面客户端**（Tauri v2 + WebView2）。开箱即用，无需本机预装 Node.js，与 [pi](https://github.com/earendil-works/pi) CLI 和 `pi-web` 完全共享 `~/.pi/agent/` 数据。
 
 ![Pi Desktop 主工作区与左侧对话轮次导航](./docs/desktop/workspace-overview.png)
 

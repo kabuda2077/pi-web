@@ -2,7 +2,7 @@
 
 [简体中文](../README.md) | English
 
-Native **Windows desktop client** for [agegr/pi-web](https://github.com/agegr/pi-web) (currently synced with `v0.22.0` / `pi 1.9.0`), built with **Tauri v2** and WebView2. It installs out of the box with no local Node.js prerequisite and shares `~/.pi/agent/` seamlessly with the [pi](https://github.com/earendil-works/pi) CLI and `pi-web`.
+Native **Windows desktop client** for [agegr/pi-web](https://github.com/agegr/pi-web), built with **Tauri v2** and WebView2. It installs out of the box with no local Node.js prerequisite and shares `~/.pi/agent/` seamlessly with the [pi](https://github.com/earendil-works/pi) CLI and `pi-web`.
 
 ![Pi Desktop main workspace and TurnNavigator](./desktop/workspace-overview.png)
 
