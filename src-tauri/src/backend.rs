@@ -104,6 +104,10 @@ impl Backend {
         self.quitting.store(true, Ordering::SeqCst);
     }
 
+    pub fn clear_quitting(&self) {
+        self.quitting.store(false, Ordering::SeqCst);
+    }
+
     pub fn is_quitting(&self) -> bool {
         self.quitting.load(Ordering::SeqCst)
     }
@@ -498,5 +502,26 @@ mod tests {
     #[test]
     fn strips_ansi_escape_sequences() {
         assert_eq!(strip_ansi("\x1b[32mReady\x1b[0m in 120ms"), "Ready in 120ms");
+    }
+
+    #[test]
+    fn quitting_flag_can_be_cleared_for_recovery() {
+        let dir = std::env::temp_dir().join(format!("pi-desktop-quit-{}", std::process::id()));
+        let paths = AppPaths {
+            packaged: false,
+            node_path: std::path::PathBuf::from("node"),
+            server_dir: dir.clone(),
+            launcher_path: dir.join("launcher.js"),
+            data_dir: dir.clone(),
+            logs_dir: dir.join("logs"),
+        };
+        let log = RollingLog::new(paths.logs_dir.join("desktop.log"));
+        let backend = Backend::new(paths, log);
+        assert!(!backend.is_quitting());
+        backend.mark_quitting();
+        assert!(backend.is_quitting());
+        backend.clear_quitting();
+        assert!(!backend.is_quitting());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

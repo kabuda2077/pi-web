@@ -229,6 +229,17 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
       snoozeToast: false,
     }));
     void host.installUpdate()
+      .then((proceeded) => {
+        if (proceeded === false) {
+          setUpdate((prev) => ({
+            ...prev,
+            phase: prev.version ? "available" : "idle",
+            downloaded: 0,
+            total: null,
+            error: null,
+          }));
+        }
+      })
       .catch((cause: unknown) => {
         const message = cause instanceof Error ? cause.message : String(cause);
         setUpdate((prev) => ({

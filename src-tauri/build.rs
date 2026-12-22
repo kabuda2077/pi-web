@@ -12,6 +12,7 @@ fn main() {
                 "start_dragging",
                 "send_notification",
                 "report_theme",
+                "report_unload_guard",
                 "check_for_update",
                 "install_update",
             ]),

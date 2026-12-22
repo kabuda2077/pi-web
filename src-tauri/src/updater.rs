@@ -4,16 +4,35 @@
 //! - Emits throttled download/install progress events to the main window.
 //! - Returns `{ available: false }` cleanly when updater plugin config is absent.
 
+use crate::tray::{confirm_interruption, InterruptAction};
 use crate::window::MAIN_WINDOW_LABEL;
 use crate::AppServices;
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_updater::UpdaterExt;
 
 const PROGRESS_EMIT_STEP_BYTES: u64 = 128 * 1024;
+static INSTALL_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+struct InstallGuard;
+
+impl InstallGuard {
+    fn try_acquire() -> Option<Self> {
+        INSTALL_IN_FLIGHT
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for InstallGuard {
+    fn drop(&mut self) {
+        INSTALL_IN_FLIGHT.store(false, Ordering::SeqCst);
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,20 +133,25 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateCheckResult, Strin
 }
 
 #[tauri::command]
-pub async fn install_update(app: AppHandle) -> Result<(), String> {
+pub async fn install_update(app: AppHandle) -> Result<bool, String> {
     if !app.config().plugins.0.contains_key("updater") {
         return Err("Updater is not configured in this build".into());
     }
+    let Some(_install_guard) = InstallGuard::try_acquire() else {
+        return Err("Update is already in progress".into());
+    };
+
+    let did_before_exit = Arc::new(AtomicBool::new(false));
+    let did_before_exit_cb = Arc::clone(&did_before_exit);
     let app_for_exit = app.clone();
-    let mut builder = app
-        .updater_builder()
-        .on_before_exit(move || {
-            if let Some(services) = app_for_exit.try_state::<AppServices>() {
-                services.backend.mark_quitting();
-                services.backend.stop();
-            }
-            app_for_exit.cleanup_before_exit();
-        });
+    let mut builder = app.updater_builder().on_before_exit(move || {
+        did_before_exit_cb.store(true, Ordering::SeqCst);
+        if let Some(services) = app_for_exit.try_state::<AppServices>() {
+            services.backend.mark_quitting();
+            services.backend.stop();
+        }
+        app_for_exit.cleanup_before_exit();
+    });
     if let Some(proxy) = resolve_http_proxy() {
         builder = builder.proxy(proxy);
     }
@@ -161,8 +185,9 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
     let downloaded_finish = Arc::clone(&downloaded);
     let total_finish = Arc::clone(&known_total);
 
-    update
-        .download_and_install(
+    // Download and verify minisign signature before interrupting the running app.
+    let bytes = update
+        .download(
             move |chunk_len, content_length| {
                 let next = downloaded_chunk.fetch_add(chunk_len as u64, Ordering::Relaxed)
                     + chunk_len as u64;
@@ -171,7 +196,11 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
                 }
                 let prev = last_emitted_chunk.load(Ordering::Relaxed);
                 let total_val = total_chunk.load(Ordering::Relaxed);
-                let total_opt = if total_val > 0 { Some(total_val) } else { content_length };
+                let total_opt = if total_val > 0 {
+                    Some(total_val)
+                } else {
+                    content_length
+                };
                 let at_end = total_opt.is_some_and(|t| next >= t);
                 if prev == 0 || at_end || next.saturating_sub(prev) >= PROGRESS_EMIT_STEP_BYTES {
                     last_emitted_chunk.store(next, Ordering::Relaxed);
@@ -195,7 +224,11 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
                         phase: "installing",
                         version: version_finish.clone(),
                         downloaded: done,
-                        total: if total_val > 0 { Some(total_val) } else { Some(done) },
+                        total: if total_val > 0 {
+                            Some(total_val)
+                        } else {
+                            Some(done)
+                        },
                     },
                 );
             },
@@ -203,7 +236,46 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
 
-    // Non-Windows fallback (on Windows, download_and_install runs on_before_exit and exits).
+    // Check active tasks, terminals, and unsaved edits right before launching installer.
+    let app_confirm = app.clone();
+    let confirmed = tauri::async_runtime::spawn_blocking(move || {
+        let Some(services) = app_confirm.try_state::<AppServices>() else {
+            return true;
+        };
+        let activity = services.backend.activity_state();
+        let has_unsaved = services.windows.has_unsaved_changes(&app_confirm);
+        confirm_interruption(InterruptAction::Update, activity, has_unsaved)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    if !confirmed {
+        return Ok(false);
+    }
+
+    let install_result = tauri::async_runtime::spawn_blocking(move || update.install(&bytes))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if let Err(err) = install_result {
+        let msg = err.to_string();
+        if did_before_exit.load(Ordering::SeqCst) {
+            if let Some(services) = app.try_state::<AppServices>() {
+                services
+                    .backend
+                    .log(&format!("installer launch failed after stop ({msg}); recovering backend"));
+                services.backend.clear_quitting();
+                let app_recover = app.clone();
+                let windows = services.windows.clone();
+                services.backend.restart(Arc::new(move |status| {
+                    windows.handle_backend_status(&app_recover, status);
+                }));
+            }
+        }
+        return Err(msg);
+    }
+
+    // Non-Windows fallback (on Windows, install() runs on_before_exit and exits).
     if let Some(services) = app.try_state::<AppServices>() {
         services.backend.mark_quitting();
         services.backend.stop();

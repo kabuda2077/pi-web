@@ -58,7 +58,7 @@ Pi Desktop preserves all upstream `pi-web` capabilities: session browsing and br
 
 ## Installation
 
-1. Download the latest Windows installer (`Pi Desktop_*_x64-setup.exe`) from [GitHub Releases](https://github.com/kabuda2077/pi-web/releases/latest).
+1. Download the latest Windows installer (`Pi-Desktop_*_x64-setup.exe`) from [GitHub Releases](https://github.com/kabuda2077/pi-web/releases/latest).
 2. Run the installer (per-user install, no administrator privileges required) and launch **Pi Desktop**.
 3. If no model provider is configured yet, open **Models** in the bottom-left corner to sign in or add an API key.
 
@@ -74,7 +74,7 @@ Pi Desktop preserves all upstream `pi-web` capabilities: session browsing and br
 
 - Windows 10 / 11 (x64)
 - Node.js >= 22.19.0
-- Rust >= 1.85.0 (MSVC toolchain)
+- Rust >= 1.88.0 (MSVC toolchain)
 
 ### Common Commands
 
@@ -90,7 +90,7 @@ npm run dev
 .\node_modules\.bin\eslint.cmd extensions/ app/api/desktop/ scripts/desktop/
 node --experimental-strip-types --test "extensions/tests/*.test.mjs"
 node scripts/desktop/upstream-drift.mjs
-(cd src-tauri; cargo test)
+cargo test --manifest-path src-tauri/Cargo.toml
 
 # Build the Windows NSIS installer and run packaged runtime verification
 node scripts/desktop/build.mjs

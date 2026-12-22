@@ -222,6 +222,7 @@ function checkPayload(serverDir, nodeDir) {
     [serverDir, "node_modules", "node-pty", "prebuilds", "win32-x64", "conpty.node"],
     [nodeDir, "node.exe"],
     [nodeDir, "node_modules", "npm", "bin", "npx-cli.js"],
+    [resourcesDir, "LICENSE"],
   ];
   for (const parts of mustExist) {
     if (!fs.existsSync(path.join(...parts))) {
@@ -237,6 +238,7 @@ export async function stage({ skipBuild = false } = {}) {
 
   const serverDir = stageServer({ skipBuild });
   const nodeDir = await stageNode();
+  fs.cpSync(path.join(repoDir, "LICENSE"), path.join(resourcesDir, "LICENSE"));
   checkPayload(serverDir, nodeDir);
 
   const manifest = {

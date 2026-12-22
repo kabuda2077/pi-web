@@ -25,6 +25,7 @@
     "allow-start-dragging",
     "allow-send-notification",
     "allow-report-theme",
+    "allow-report-unload-guard",
     "allow-check-for-update",
     "allow-install-update"
   ]

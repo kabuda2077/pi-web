@@ -30,6 +30,9 @@ const launcher = path.join(serverDir, "scripts", "desktop", "server-launcher.mjs
 if (!fs.existsSync(nodeExe) || !fs.existsSync(launcher)) {
   throw new Error("Staged payload not found in src-tauri/resources/. Run `node scripts/desktop/stage.mjs` first.");
 }
+if (!fs.existsSync(path.join(resourcesDir, "LICENSE"))) {
+  throw new Error("Staged payload missing LICENSE in src-tauri/resources/LICENSE.");
+}
 
 function getFreePort() {
   return new Promise((resolve, reject) => {

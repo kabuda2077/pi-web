@@ -58,7 +58,7 @@ Pi Desktop 完整保留原版 `pi-web` 的所有核心功能：会话浏览与�
 
 ## 下载与安装
 
-1. 前往 [GitHub Releases](https://github.com/kabuda2077/pi-web/releases/latest) 下载最新的 Windows 安装包（`Pi Desktop_*_x64-setup.exe`）。
+1. 前往 [GitHub Releases](https://github.com/kabuda2077/pi-web/releases/latest) 下载最新的 Windows 安装包（`Pi-Desktop_*_x64-setup.exe`）。
 2. 双击安装（当前用户目录，无需管理员权限），启动后即可使用。
 3. 首次使用若未配置模型，可在左下角进入 **模型** 面板完成 Provider 登录或填入 API Key。
 
@@ -75,7 +75,7 @@ Pi Desktop 完整保留原版 `pi-web` 的所有核心功能：会话浏览与�
 
 - Windows 10 / 11 (x64)
 - Node.js >= 22.19.0
-- Rust >= 1.85.0（`cargo` / MSVC 工具链）
+- Rust >= 1.88.0（`cargo` / MSVC 工具链）
 
 ### 常用命令
 
@@ -91,7 +91,7 @@ npm run dev
 .\node_modules\.bin\eslint.cmd extensions/ app/api/desktop/ scripts/desktop/
 node --experimental-strip-types --test "extensions/tests/*.test.mjs"
 node scripts/desktop/upstream-drift.mjs
-(cd src-tauri; cargo test)
+cargo test --manifest-path src-tauri/Cargo.toml
 
 # 打包 Windows NSIS 安装包并执行运行时冒烟验证
 node scripts/desktop/build.mjs

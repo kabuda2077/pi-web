@@ -22,7 +22,7 @@ Clean-slate Windows desktop client for [agegr/pi-web](https://github.com/agegr/p
 .\node_modules\.bin\eslint.cmd extensions/ app/api/desktop/ scripts/desktop/
 node --experimental-strip-types --test "extensions/tests/*.test.mjs"
 node scripts/desktop/upstream-drift.mjs
-(cd src-tauri; cargo test)
+cargo test --manifest-path src-tauri/Cargo.toml
 
 # Build standalone payload + Windows NSIS installer (~52 MiB) & verify runtime
 node scripts/desktop/build.mjs
@@ -55,7 +55,7 @@ node scripts/desktop/upstream-drift.mjs
 .\node_modules\.bin\tsc.cmd --noEmit
 .\node_modules\.bin\eslint.cmd extensions/ app/api/desktop/ scripts/desktop/
 node --experimental-strip-types --test "extensions/tests/*.test.mjs"
-(cd src-tauri; cargo test)
+cargo test --manifest-path src-tauri/Cargo.toml
 node scripts/desktop/upstream-tests.mjs
 ```
 

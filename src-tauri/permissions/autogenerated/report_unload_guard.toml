@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-unload-guard"
+description = "Enables the report_unload_guard command without any pre-configured scope."
+commands.allow = ["report_unload_guard"]
+
+[[permission]]
+identifier = "deny-report-unload-guard"
+description = "Denies the report_unload_guard command without any pre-configured scope."
+commands.deny = ["report_unload_guard"]

@@ -19,7 +19,7 @@ use window::{window_state_of, WindowController, WindowStatePayload, MAIN_WINDOW_
 
 pub(crate) struct AppServices {
     pub(crate) backend: Backend,
-    windows: WindowController,
+    pub(crate) windows: WindowController,
     store: StateStore,
 }
 
@@ -124,12 +124,20 @@ fn window_action(app: AppHandle, action: String) {
 }
 
 #[tauri::command]
-fn send_notification(app: AppHandle, title: String, body: String) {
+fn send_notification(app: AppHandle, title: String, body: String, id: Option<i32>) {
     let mut builder = app.notification().builder().title(title);
+    if let Some(notification_id) = id {
+        builder = builder.id(notification_id);
+    }
     if !body.is_empty() {
         builder = builder.body(body);
     }
     let _ = builder.show();
+}
+
+#[tauri::command]
+fn report_unload_guard(services: State<'_, AppServices>, token: u64, dirty: bool) {
+    services.windows.resolve_unload_guard(token, dirty);
 }
 
 #[tauri::command]
@@ -166,6 +174,7 @@ pub fn run() {
             start_dragging,
             send_notification,
             report_theme,
+            report_unload_guard,
             updater::check_for_update,
             updater::install_update,
         ])
@@ -192,12 +201,27 @@ pub fn run() {
             let windows = WindowController::new(backend.clone(), store.clone(), desktop_log);
 
             let app_handle = app.handle().clone();
+            let app_for_notify = app.handle().clone();
+            let windows_for_notify = windows.clone();
+            let _ = app.notification().on_action(move |performed| {
+                windows_for_notify.show_main(&app_for_notify);
+                if let Some(id) = performed.notification().map(|n| n.id()) {
+                    if let Some(win) = app_for_notify.get_webview_window(MAIN_WINDOW_LABEL) {
+                        let _ = win.eval(format!(
+                            "window.dispatchEvent(new CustomEvent('pi-desktop:notification-click', {{ detail: {{ id: {id} }} }}))"
+                        ));
+                    }
+                }
+            });
+
+            let windows_for_unsaved = windows.clone();
             let windows_for_tray = windows.clone();
             let windows_for_restart = windows.clone();
             let backend_for_restart = backend.clone();
             tray::build_tray(
                 app.handle(),
                 backend.clone(),
+                move |handle| windows_for_unsaved.has_unsaved_changes(handle),
                 move |handle| windows_for_tray.show_main(handle),
                 move |handle| {
                     let h = handle.clone();

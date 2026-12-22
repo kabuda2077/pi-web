@@ -9,12 +9,13 @@ use crate::security::{is_app_url, open_external, restorable_path};
 use crate::webview_recovery::attach_process_failed_recovery;
 use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::Instant;
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
+const UNLOAD_PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// Injected into every page loaded inside the desktop WebView before app scripts run.
 /// - Marks `html[data-desktop-shell]` so `extensions/styles/desktop.css` can adapt UI cleanly.
@@ -69,8 +70,24 @@ const INIT_SCRIPT: &str = r#"
       window.addEventListener("pi-desktop:update-progress", listener);
       return () => window.removeEventListener("pi-desktop:update-progress", listener);
     },
-    sendNotification: (title, body) => invoke("send_notification", { title: String(title ?? ""), body: String(body ?? "") }),
+    sendNotification: (title, body, id) => invoke("send_notification", {
+      title: String(title ?? ""),
+      body: String(body ?? ""),
+      ...(typeof id === "number" ? { id } : {}),
+    }),
   });
+
+  window.__PI_DESKTOP_PROBE_UNSAVED__ = (token) => {
+    let dirty = false;
+    try {
+      const ev = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(ev);
+      if (ev.defaultPrevented) dirty = true;
+    } catch {
+      dirty = true;
+    }
+    invoke("report_unload_guard", { token: Number(token), dirty }).catch(() => {});
+  };
 
   if (location.protocol !== "tauri:" && location.hostname !== "tauri.localhost") {
     // Disable browser Service Workers so pi-web never tries broken SW push or offline caching.
@@ -78,17 +95,41 @@ const INIT_SCRIPT: &str = r#"
 
     // Route page Notification calls directly to native Windows Toast notifications.
     try {
+      const activeNotifications = new Map();
+      let nextNotificationId = 1;
+      window.addEventListener("pi-desktop:notification-click", (event) => {
+        const id = event?.detail?.id;
+        const notif = activeNotifications.get(id);
+        if (!notif) return;
+        activeNotifications.delete(id);
+        try {
+          if (typeof notif.onclick === "function") notif.onclick();
+        } catch {}
+      });
+
       class DesktopNotification {
         static permission = "granted";
         static requestPermission() { return Promise.resolve("granted"); }
         constructor(title, options = {}) {
           this.onclick = null;
+          this._id = nextNotificationId++;
+          if (nextNotificationId > 2_000_000_000) nextNotificationId = 1;
+          activeNotifications.set(this._id, this);
+          if (activeNotifications.size > 32) {
+            const oldest = activeNotifications.keys().next().value;
+            if (oldest !== undefined) activeNotifications.delete(oldest);
+          }
           invoke("send_notification", {
             title: String(title ?? "Pi Desktop"),
             body: String(options?.body ?? ""),
-          }).catch(() => {});
+            id: this._id,
+          }).catch(() => {
+            activeNotifications.delete(this._id);
+          });
         }
-        close() {}
+        close() {
+          activeNotifications.delete(this._id);
+        }
       }
       Object.defineProperty(window, "Notification", {
         value: DesktopNotification,
@@ -136,6 +177,8 @@ pub struct WindowController {
     log: RollingLog,
     /// Monotonic token incremented whenever a hidden-page watch is started or cancelled.
     release_gen: Arc<AtomicU64>,
+    probe_seq: Arc<AtomicU64>,
+    pending_probe: Arc<Mutex<Option<(u64, mpsc::Sender<bool>)>>>,
 }
 
 impl WindowController {
@@ -145,6 +188,65 @@ impl WindowController {
             store,
             log,
             release_gen: Arc::new(AtomicU64::new(0)),
+            probe_seq: Arc::new(AtomicU64::new(0)),
+            pending_probe: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub fn resolve_unload_guard(&self, token: u64, dirty: bool) {
+        let sender = self.pending_probe.lock().ok().and_then(|mut guard| {
+            if guard.as_ref().is_some_and(|(id, _)| *id == token) {
+                guard.take().map(|(_, tx)| tx)
+            } else {
+                None
+            }
+        });
+        if let Some(tx) = sender {
+            let _ = tx.send(dirty);
+        }
+    }
+
+    /// Probes the open app page for unsaved file drafts (via `beforeunload`).
+    /// Returns `false` when no app window is loaded; conservative (`true`) if
+    /// an open app page fails to respond within `UNLOAD_PROBE_TIMEOUT`.
+    pub fn has_unsaved_changes(&self, app: &AppHandle) -> bool {
+        let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+            return false;
+        };
+        self.has_unsaved_changes_in(&win)
+    }
+
+    fn has_unsaved_changes_in(&self, win: &WebviewWindow) -> bool {
+        let Ok(url) = win.url() else {
+            return false;
+        };
+        if is_loading_url(&url) {
+            return false;
+        }
+        let token = self.probe_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let (tx, rx) = mpsc::channel();
+        if let Ok(mut guard) = self.pending_probe.lock() {
+            *guard = Some((token, tx));
+        } else {
+            return true;
+        }
+        if win
+            .eval(format!("window.__PI_DESKTOP_PROBE_UNSAVED__?.({token})"))
+            .is_err()
+        {
+            self.clear_pending_probe(token);
+            return true;
+        }
+        let dirty = rx.recv_timeout(UNLOAD_PROBE_TIMEOUT).unwrap_or(true);
+        self.clear_pending_probe(token);
+        dirty
+    }
+
+    fn clear_pending_probe(&self, token: u64) {
+        if let Ok(mut guard) = self.pending_probe.lock() {
+            if guard.as_ref().is_some_and(|(id, _)| *id == token) {
+                *guard = None;
+            }
         }
     }
 
@@ -327,6 +429,12 @@ impl WindowController {
 
                 let started_idle = *idle_since.get_or_insert_with(Instant::now);
                 if started_idle.elapsed() >= RELEASE_IDLE_AFTER {
+                    // Never destroy a WebView that holds unsaved file drafts.
+                    if ctrl.has_unsaved_changes_in(&win) {
+                        idle_since = None;
+                        std::thread::sleep(RELEASE_BUSY_POLL);
+                        continue;
+                    }
                     // Re-check right before destroying so a tray click cannot race.
                     if ctrl.release_gen.load(Ordering::SeqCst) != gen || win.is_visible().unwrap_or(true) {
                         return;

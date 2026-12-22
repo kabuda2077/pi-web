@@ -1,6 +1,8 @@
 ; Tauri's NSIS installer only adds files during an overwrite install.
-; Clearing the bundled server's node_modules before extracting the fresh tree
-; prevents stale nested packages from shadowing updated dependencies.
+; Ensure the running app is closed (and let the user cancel safely) BEFORE
+; removing the previous server\node_modules tree, preventing both stale package
+; shadowing and destructive cleanup on cancel.
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   RMDir /r "$INSTDIR\server\node_modules"
 !macroend

@@ -40,11 +40,28 @@ jobs:
             git fetch --no-tags "https://github.com/$REPO.git" "refs/tags/$TAG:refs/tags/$TAG"
           fi
 
+      - name: Verify release version consistency
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAURI_VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          CARGO_VER=$(node -e 'const m = require("fs").readFileSync("./src-tauri/Cargo.toml","utf8").match(/^version\s*=\s*"([^"]+)"/m); if (!m) process.exit(1); console.log(m[1]);')
+          if [ "$TAURI_VER" != "$CARGO_VER" ]; then
+            echo "::error::Version mismatch: tauri.conf.json=$TAURI_VER vs Cargo.toml=$CARGO_VER"
+            exit 1
+          fi
+          if [[ "${GITHUB_REF_NAME}" == desktop-v* ]] && [ "${GITHUB_REF_NAME}" != "desktop-v${TAURI_VER}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match desktop-v${TAURI_VER}"
+            exit 1
+          fi
+
       - name: Run pre-build checks
         run: |
           npx tsc --noEmit
+          npx eslint extensions/ app/api/desktop/ scripts/desktop/
           node --experimental-strip-types --test "extensions/tests/*.test.mjs"
           node scripts/desktop/upstream-drift.mjs
+          cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Stage and build Windows NSIS installer
         env:

@@ -34,7 +34,7 @@ export interface PiDesktopHost {
   getWindowState(): Promise<DesktopWindowState | null>;
   onWindowState(callback: (state: DesktopWindowState) => void): () => void;
   checkForUpdate(): Promise<DesktopUpdateInfo>;
-  installUpdate(): Promise<void>;
+  installUpdate(): Promise<boolean | void>;
   onUpdateProgress?(callback: (progress: DesktopUpdateProgress) => void): () => void;
 }
 
