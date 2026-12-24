@@ -12,6 +12,12 @@ import {
   updatePercent,
 } from "@/extensions/lib/update-snooze";
 
+export function useDesktopNotificationLabel(fallback: string): string {
+  const host = useDesktopHost();
+  const { td } = useDesktopI18n();
+  return host ? td("settings.desktopNotifications") : fallback;
+}
+
 export function DesktopUpdateSettings() {
   const host = useDesktopHost();
   const workspace = useDesktopWorkspace();

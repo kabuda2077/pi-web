@@ -1,5 +1,5 @@
 {
-  "piWeb": "0.23.0",
+  "piWeb": "0.25.0",
   "node": "v26.12.1",
   "failures": {
     "app/api/files/manage-route.test.mjs :: a link is deleted itself, not its target": {
@@ -38,6 +38,14 @@
       "count": 1,
       "why": ""
     },
+    "app/api/plugins/route.test.mjs :: switches a global standalone extension as pi config does": {
+      "count": 1,
+      "why": "Upstream uses path.relative() producing backslashes on Windows while test expects POSIX forward slashes ('-extensions/rtk.ts')"
+    },
+    "app/api/plugins/route.test.mjs :: switches a project standalone extension in the project's settings": {
+      "count": 1,
+      "why": "Upstream uses path.relative() producing backslashes on Windows while test expects POSIX forward slashes ('-extensions/local.ts')"
+    },
     "app/api/skills/content/route.test.mjs :: app\\api\\skills\\content\\route.test.mjs": {
       "count": 1,
       "why": ""
@@ -65,6 +73,10 @@
     "components/ChatWindow.column-align.test.mjs :: the minimap's rail runs the chat's full height, beside the composer too (#2088)": {
       "count": 1,
       "why": "Intentional desktop override: TurnNavigator replaces upstream desktop ChatMinimap"
+    },
+    "components/EntryLabel.test.mjs :: the transcript puts a message's labels above it, and a turn's folded steps' labels above the fold": {
+      "count": 1,
+      "why": "Intentional desktop override: TurnNavigator replaces upstream desktop ChatMinimap, so ChatWindow passes messageLabels once (MobileMinimap) instead of twice"
     },
     "components/SessionSidebar.test.mjs :: a deleted family's stored drafts go with it, only once the server deleted it": {
       "count": 1,
@@ -109,10 +121,6 @@
     "lib/html-preview.test.mjs :: a grant reads its root, up from the page too, but no dot entries or links out": {
       "count": 1,
       "why": "Windows requires SeCreateSymbolicLinkPrivilege for fs.symlink (EPERM)"
-    },
-    "lib/mcp-config-file.test.mjs :: every edit writes exactly the bytes the SDK's own editor writes": {
-      "count": 1,
-      "why": "Windows transient EPERM on atomic temp-file rename under AV/file-system contention"
     },
     "lib/mcp-config-read.test.mjs :: a project file is read only where its real path is allowed": {
       "count": 1,
@@ -166,10 +174,6 @@
       "count": 1,
       "why": ""
     },
-    "lib/rotate-preview-secrets.test.mjs :: reports unwritable and leaves the manifest untouched on a read-only dir": {
-      "count": 1,
-      "why": ""
-    },
     "lib/rpc-manager-extension-ui.test.mjs :: Stop unwinds a command waiting on confirm and closes its UI": {
       "count": 1,
       "why": ""
@@ -202,9 +206,17 @@
       "count": 1,
       "why": ""
     },
+    "lib/rpc-manager-extension-ui.test.mjs :: a custom UI says when no run waits for it: a command's own, or an overlay that leaves the keys to the editor": {
+      "count": 1,
+      "why": "Upstream test hardcodes POSIX '/tmp' cwd which does not exist on Windows"
+    },
     "lib/rpc-manager-extension-ui.test.mjs :: a float card waits on the person as a panel does; a claim outside a command is ignored": {
       "count": 1,
       "why": ""
+    },
+    "lib/rpc-manager-extension-ui.test.mjs :: a run a command started asks for itself": {
+      "count": 1,
+      "why": "Upstream test hardcodes POSIX '/tmp' cwd which does not exist on Windows"
     },
     "lib/rpc-manager-shutdown.test.mjs :: a ! command sent while a prompt waits for its admission is refused: the prompt has arrived": {
       "count": 1,
@@ -274,15 +286,7 @@
       "count": 1,
       "why": ""
     },
-    "lib/startup-issues.integration.test.mjs :: a broken extension, a conflict and a throwing session_start reach every stream, under the same ids": {
-      "count": 1,
-      "why": ""
-    },
     "lib/subagent-input.test.mjs :: rejects files outside cwd, including symlink targets": {
-      "count": 1,
-      "why": ""
-    },
-    "lib/subagent-isolation.test.mjs :: worktree isolation rejects non-git directories": {
       "count": 1,
       "why": ""
     },

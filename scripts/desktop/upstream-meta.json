@@ -1,6 +1,6 @@
 {
   "upstreamRepo": "agegr/pi-web",
-  "upstreamTag": "v0.23.0",
+  "upstreamTag": "v0.25.0",
   "forbiddenUpstreamPrefixes": [
     "lib/",
     "hooks/",
@@ -21,7 +21,7 @@
     "components/MarkdownBody.tsx": "Dispatch desktop file-link right-click menu",
     "components/FileViewer.tsx": "Render Reveal in Explorer button",
     "components/ModelsConfig.tsx": "Mount model import default context window controls and catalog auto-fill",
-    "components/SettingsPanel.tsx": "Mount chat folder setting",
+    "components/SettingsPanel.tsx": "Mount chat folder setting, updates section, and desktop notification label",
     "next.config.ts": "Enable standalone output for bundled desktop runtime",
     "eslint.config.mjs": "Ignore Rust target/build artifacts"
   },

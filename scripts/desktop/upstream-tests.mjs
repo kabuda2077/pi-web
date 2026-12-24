@@ -28,7 +28,7 @@ function testCommand(files) {
   const reporter = pathToFileURL(path.join(import.meta.dirname, "upstream-reporter.mjs")).href;
   const withReporter = command.replace(
     "--test ",
-    `--test --test-reporter="${reporter}" --test-reporter-destination="${resultPath}" `,
+    `--test --test-force-exit --test-reporter="${reporter}" --test-reporter-destination="${resultPath}" `,
   );
   if (!files) return withReporter;
   return `${withReporter.slice(0, withReporter.indexOf(' "app/'))} ${files.map((f) => `"${f}"`).join(" ")}`;

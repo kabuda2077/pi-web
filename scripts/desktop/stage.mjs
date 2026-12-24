@@ -216,6 +216,8 @@ function checkPayload(serverDir, nodeDir) {
   const mustExist = [
     [serverDir, "server.js"],
     [serverDir, ".next", "BUILD_ID"],
+    [serverDir, ".next", "prerender-manifest.json"],
+    [serverDir, ".next", "server", "preview-props.json"],
     [serverDir, "scripts", "desktop", "server-launcher.mjs"],
     [serverDir, "bin", "rotate-preview-secrets.js"],
     [serverDir, "node_modules", "@earendil-works", "pi-coding-agent", "package.json"],

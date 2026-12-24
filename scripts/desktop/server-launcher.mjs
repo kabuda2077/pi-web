@@ -37,11 +37,13 @@ if (!fs.existsSync(serverEntry) || !fs.existsSync(nextDir)) {
 
 try {
   const require = createRequire(import.meta.url);
-  const { rotatePreviewSecrets, getRotationWarning } = require(path.join(serverDir, "bin", "rotate-preview-secrets.js"));
-  const rotation = rotatePreviewSecrets(nextDir);
-  if (!rotation.ok) console.warn(getRotationWarning(rotation.reason));
+  const { preparePreviewSecrets } = require(path.join(serverDir, "bin", "rotate-preview-secrets.js"));
+  if (!preparePreviewSecrets(nextDir)) {
+    process.exit(1);
+  }
 } catch (error) {
-  console.warn(`[pi-desktop] Preview secret rotation skipped: ${error.message}`);
+  console.error(`[pi-desktop] Preview secret rotation failed: ${error.message}`);
+  process.exit(1);
 }
 
 const child = spawn(process.execPath, [serverEntry], {
